@@ -1746,7 +1746,7 @@ function renderSetRows(owned, sets, my) {
       </select></label>
     <ul class="cards sets-list">${rows.map((r) => `<li><button class="set-row" data-set="${esc(r.code)}">
       <span class="sr-top"><span class="sr-name">${esc(r.name)} <span class="muted">${esc(r.code.toUpperCase())}</span></span>
-        <span class="sr-count">${r.have} / ${r.total} · ${r.pct}%</span></span>
+        <span class="sr-count">${r.have} / ${r.total} · ${r.have && !r.pct ? '<1' : r.pct}%</span></span>
       <div class="bar"><span style="width:${r.pct}%"></span></div>
     </button></li>`).join('')}</ul>`);
   $('#setsSort').onchange = (e) => { setSort = e.target.value; renderSetRows(owned, sets, my); };

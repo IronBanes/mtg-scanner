@@ -3361,3 +3361,10 @@ test('after adding a card from a set’s Missing list, reopening shows the new n
   await a.call('openSetCompletion'); // a fresh open recomputes from the collection
   assert.match(a.element('#modalBody').innerHTML, /2 \/ 3 · 67%/, 'mir now: 2 of 3');
 });
+test('review: a set you own a card of never reads 0% — it says <1%', async () => {
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [{ code: 'c21', name: 'Commander 2021', card_count: 1067, released_at: '2021-04-23' }] }) : failure(404)) });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false);
+  await a.call('openSetCompletion');
+  assert.match(a.element('#modalBody').innerHTML, /1 \/ 1067 · &lt;1%|1 \/ 1067 · <1%/);
+});
