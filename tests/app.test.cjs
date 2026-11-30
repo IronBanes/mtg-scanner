@@ -478,6 +478,18 @@ test('review (Sonnet): printing picks stay safe: no number-only guesses, no mode
   assert.ok(!b.requests.some((x) => x.url.pathname === '/cards/search'), 'no printing search for a 2015+ year');
 });
 
+test('review (Claude): a scan whose deck was deleted says so in the review list and the toast', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('foil-ok', { finishes: ['nonfoil', 'foil'] }));
+  a.state().recent.push({ cardId: 'foil-ok', foil: false, t: 1, dest: 'gone-deck' });
+  a.call('openScanReview');
+  assert.match(a.element('#modalBody').innerHTML, /its deck was deleted/);
+  assert.ok(!a.element('#modalBody').innerHTML.includes('Recent scans only'));
+  a.call('scanChangeToast', 'recent-only', a.state().recent[0], 'Now foil');
+  assert.match(a.element('#toast').innerHTML, /its deck was deleted/);
+});
+
 test('review (CodeRabbit): two printings with the same number and year are ambiguous, so no pick', async () => {
   const a = app({ route: () => ok({ data: [
     card('p1', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' }),
@@ -1591,4 +1603,328 @@ test('a legacy save with no trade and no tradeOnly loads, renders and saves with
   assert.equal(b.element('#tradeOnly').checked, true);
   assert.match(b.element('#collStats').innerHTML, /Trade value/);
   assert.match(b.element('#collStats').innerHTML, /<b>\$5\.00<\/b>/, '2 × $2.50 marked for trade');
+});
+
+// ---------------------------------------------------------------- review scans (release 14)
+const otherPrinting = (id = 'sol-cmm', set = 'cmm', setName = 'Commander Masters', cn = '1080') =>
+  card(id, { set, set_name: setName, collector_number: cn });
+
+test('removeFrom says whether a copy came out', () => {
+  const a = app();
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  assert.equal(a.call('removeFrom', 'collection', 'sol-ring', false), true, 'one of two copies came out');
+  assert.equal(a.state().collection[0].qty, 1);
+  assert.equal(a.call('removeFrom', 'collection', 'sol-ring', true), false, 'no foil copy to remove');
+  assert.equal(a.call('removeFrom', 'missing-deck', 'sol-ring', false), false, 'no such deck');
+  a.call('addTo', d.id, 'sol-ring', false);
+  assert.equal(a.call('removeFrom', d.id, 'sol-ring', false), true);
+  assert.equal(a.call('removeFrom', d.id, 'sol-ring', false), false, 'the last copy left with its entry');
+  assert.equal(d.cards.length, 0);
+});
+
+test('changeScan swaps a deck scan to another printing without changing quantities', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(d.cards[0].qty, 2, 'two scanned copies of one printing');
+  assert.equal(a.call('changeScan', a.state().recent[0], { cardId: 'sol-cmm' }), 'moved');
+  assert.deepEqual(json(d.cards).sort((x, y) => x.cardId.localeCompare(y.cardId)), [
+    { cardId: 'sol-cmm', foil: false, qty: 1, board: 'main' },
+    { cardId: 'sol-ring', foil: false, qty: 1, board: 'main' },
+  ], 'old copy out, new copy in');
+  assert.equal(d.cards.reduce((s, e) => s + e.qty, 0), 2, 'the deck still holds two copies');
+  assert.equal(a.state().recent[0].cardId, 'sol-cmm', 'the recent entry points at the new printing');
+  assert.equal(a.state().recent[0].dest, d.id, 'the destination is untouched');
+});
+
+test('changeScan toggles the finish, and with alsoColl the collection copy follows', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] })); // the real Sol Ring comes in foil
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.alsoCollection = true;
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.deepEqual([d.cards.length, a.state().collection.length], [1, 1]);
+  assert.equal(a.call('changeScan', a.state().recent[0], { foil: true }), 'moved');
+  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
+  assert.deepEqual(json(a.state().collection).map(({ cardId, foil, qty }) => ({ cardId, foil, qty })),
+    [{ cardId: 'sol-ring', foil: true, qty: 1 }], 'the collection copy is the foil one now');
+  assert.equal(a.state().recent[0].foil, true);
+});
+
+test('a scan saved nowhere (dest none) changes only its recent entry', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const entry = { cardId: 'sol-ring', foil: false, t: 2, dest: 'none' };
+  a.state().recent.push(entry);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'moved');
+  assert.equal(entry.cardId, 'sol-cmm', 'the entry now points at the new printing');
+  assert.equal(a.state().collection.length, 0, 'nothing was added anywhere');
+  assert.equal(a.state().decks.length, 0, 'no deck grew a copy either');
+});
+
+test('a card already removed from its deck changes in recent scans only, and nothing is added', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const d = a.call('createDeck', 'Burn');
+  const entry = { cardId: 'sol-ring', foil: false, t: 2, dest: d.id, alsoColl: true };
+  a.state().recent.push(entry);
+  a.call('addTo', d.id, 'sol-ring', false);
+  a.call('addTo', 'collection', 'sol-ring', false, 5);
+  a.call('removeFrom', d.id, 'sol-ring', false); // the user already took the deck copy back out
+  // review (Sonnet): the collection copy did swap, so this is partial (the toast names what changed), not recent-only
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'partial-deck');
+  assert.equal(d.cards.length, 0, 'no copy was added to the deck');
+  // the scan's own collection copy still swaps: one out, one in; the other four stay Sol Ring
+  assert.deepEqual(json(a.state().collection).map(({ cardId, foil, qty }) => ({ cardId, foil, qty })), [
+    { cardId: 'sol-ring', foil: false, qty: 4 },
+    { cardId: 'sol-cmm', foil: false, qty: 1 },
+  ]);
+  assert.equal(entry.cardId, 'sol-cmm');
+  // and a deck that was deleted altogether is no reason to add anything either
+  const gone = { cardId: 'sol-ring', foil: false, t: 3, dest: 'deleted-deck' };
+  a.state().recent.unshift(gone);
+  assert.equal(a.call('changeScan', gone, { cardId: 'sol-cmm' }), 'recent-only');
+  assert.equal(a.state().decks[0].cards.length, 0);
+});
+
+test('review (Sonnet): a scan added while Review is open does not shift a row\'s buttons onto another card', () => {
+  // the drawn list's row 0 Remove button (the harness hands openScanReview this fake button)
+  const btn = { dataset: { i: '0' } };
+  const a = app({ all: { '[data-rev-remove]': [btn], '[data-rev-foil]': [], '[data-rev-print]': [] } });
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview'); // row 0 = Sol Ring
+  // auto-scan adds Opt at the front of recent while the list is open (state.recent[0] is now Opt)
+  a.call('addScanned', a.state().cards.opt);
+  btn.onclick(); // Remove on the Sol Ring row, as drawn
+  assert.deepEqual(json(d.cards.map((e) => e.cardId)), ['opt'], 'Sol Ring was removed, not Opt');
+});
+
+test('review (Sonnet): changeScan and undoScan ignore an entry that was already undone', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('addTo', d.id, 'sol-ring', false, 2); // two more copies from elsewhere
+  const entry = a.state().recent[0];
+  a.call('undoScan', entry);
+  assert.equal(d.cards[0].qty, 2);
+  assert.equal(a.call('changeScan', entry, { foil: true }), 'gone', 'a picker left open after Undo changes nothing');
+  a.call('undoScan', entry); // an old toast's Undo
+  assert.equal(d.cards[0].qty, 2, 'no second copy taken');
+});
+
+test('review (Sonnet): picking a printing with no foil finish makes a foil scan normal', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  a.call('cache', card('sol-nf', { finishes: ['nonfoil'] }));
+  const entry = { cardId: 'sol-ring', foil: true, t: 1, dest: 'none' };
+  a.state().recent.push(entry);
+  a.call('changeScan', entry, { cardId: 'sol-nf' });
+  assert.equal(entry.foil, false);
+});
+
+test('review (CodeRabbit): a foil-only printing makes a normal scan foil, and its Normal button is off', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  a.call('cache', card('sol-foil', { finishes: ['foil'] }));
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  a.state().recent.push(entry);
+  a.call('addTo', 'collection', 'sol-ring', false);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-foil' }), 'moved');
+  assert.equal(entry.foil, true);
+  assert.deepEqual(json(a.state().collection).map(({ cardId, foil }) => ({ cardId, foil })), [{ cardId: 'sol-foil', foil: true }]);
+  assert.equal(a.call('changeScan', entry, { foil: false }), 'same', 'Normal can\'t make a nonfoil copy of it');
+  assert.match(a.call('reviewRowHtml', { entry, i: 0 }), /data-rev-foil data-i="0" disabled>Normal/);
+});
+
+test('review (CodeRabbit): a swapped collection copy keeps its trade mark', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  a.state().recent.push(entry);
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('setTrade', 'sol-ring', false, 1);
+  a.call('changeScan', entry, { cardId: 'sol-cmm' });
+  assert.deepEqual(json(a.state().collection).map(({ cardId, qty, trade }) => ({ cardId, qty, trade })),
+    [{ cardId: 'sol-cmm', qty: 1, trade: 1 }], 'still marked for trade');
+  // with more copies left behind, the old entry keeps its trade marks and none are invented
+  const b = app();
+  b.call('cache', card());
+  b.call('cache', otherPrinting());
+  const e2 = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  b.state().recent.push(e2);
+  b.call('addTo', 'collection', 'sol-ring', false, 3);
+  b.call('setTrade', 'sol-ring', false, 1);
+  b.call('changeScan', e2, { cardId: 'sol-cmm' });
+  assert.deepEqual(json(b.state().collection).map(({ cardId, qty, trade }) => ({ cardId, qty, trade })),
+    [{ cardId: 'sol-ring', qty: 2, trade: 1 }, { cardId: 'sol-cmm', qty: 1, trade: undefined }]);
+});
+
+test('review (CodeRabbit): a destination that lost its copy is never touched again by that scan', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const d = a.call('createDeck', 'Burn');
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: d.id };
+  a.state().recent.push(entry);
+  a.call('addTo', d.id, 'sol-cmm', false); // the deck holds the user's own CMM copy, not this scan's Sol Ring
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'recent-only');
+  assert.equal(entry.destLost, true);
+  assert.match(a.call('reviewRowHtml', { entry, i: 0 }), /no longer in Burn/);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-ring' }), 'recent-only', 'a later change leaves it alone');
+  a.call('undoScan', entry);
+  assert.deepEqual(json(d.cards).map(({ cardId, qty }) => ({ cardId, qty })), [{ cardId: 'sol-cmm', qty: 1 }],
+    'Remove did not take the unrelated copy');
+});
+
+test('changeScan with nothing to change returns same and touches nothing', () => {
+  const a = app();
+  a.call('cache', card());
+  const entry = { cardId: 'sol-ring', foil: false, t: 2, dest: 'collection' };
+  a.state().recent.push(entry);
+  a.call('addTo', 'collection', 'sol-ring', false, 3);
+  assert.equal(a.call('changeScan', entry), 'same');
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-ring', foil: false }), 'same');
+  assert.equal(a.state().collection[0].qty, 3, 'nothing came in or out');
+  assert.equal(a.state().recent.length, 1);
+});
+
+test('the Review screen lists cached scans with their destinations and three fix buttons', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle', finishes: ['nonfoil'] }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().recent.push(
+    { cardId: 'sol-ring', foil: true, t: 5, dest: d.id, alsoColl: true },
+    { cardId: 'opt', foil: false, t: 4, dest: 'collection' },
+    { cardId: 'sol-ring', foil: false, t: 3, dest: 'none' },
+    { cardId: 'uncached', foil: false, t: 2, dest: 'none' },
+  );
+  a.element('#recentReviewBtn').onclick();
+  const html = a.element('#modalBody').innerHTML;
+  assert.match(html, /<h2>Review scans<\/h2>/);
+  assert.equal((html.match(/data-rev-remove/g) || []).length, 3, 'one row per cached scan, newest first');
+  assert.ok(!html.includes('data-i="3"'), 'an uncached scan has no row');
+  assert.match(html, /Sol Ring<span class="badge foil">FOIL<\/span>/, 'the name with its FOIL badge');
+  assert.match(html, /C21 #263 · \$5\.00/, 'set, number and the foil price');
+  assert.match(html, /→ Burn \+ Collection/, 'deck destination with the collection');
+  assert.match(html, /→ Collection/, 'a scan straight into the collection');
+  assert.match(html, /#263 · \$2\.50 · not saved/, 'an unsaved scan says so');
+  assert.ok(html.includes('data-rev-print') && html.includes('data-rev-foil'));
+  assert.match(html, /data-rev-foil data-i="1" disabled/, 'one finish only: the toggle is disabled');
+  // the empty state
+  const b = app();
+  b.element('#recentReviewBtn').onclick();
+  assert.match(b.element('#modalBody').innerHTML, /<p class="empty">No recent scans to review\.<\/p>/);
+});
+
+test('review: Remove undoes the scan, toasts and re-renders both lists', () => {
+  const btn = { dataset: { i: '0' } };
+  const a = app({ all: { '[data-rev-remove]': [btn], '[data-rev-foil]': [], '[data-rev-print]': [] } });
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview');
+  btn.onclick();
+  assert.equal(a.state().recent.length, 0, 'the scan is gone from recent');
+  assert.equal(d.cards.length, 0, 'and its deck copy went with it');
+  assert.match(a.element('#toast').innerHTML, /Removed Sol Ring/);
+  assert.match(a.element('#modalBody').innerHTML, /No recent scans to review/, 'the review list re-rendered empty');
+  assert.match(a.element('#recentList').innerHTML, /Scanned cards show up here/, 'the Recent scans list behind updated');
+});
+
+test('review: the Foil button flips the finish everywhere and comes back to the list', () => {
+  const btn = { dataset: { i: '0' } };
+  const a = app({ all: { '[data-rev-foil]': [btn], '[data-rev-remove]': [], '[data-rev-print]': [] } });
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview');
+  btn.onclick();
+  assert.equal(a.state().recent[0].foil, true);
+  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
+  assert.match(a.element('#toast').innerHTML, /Now foil in Burn/);
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Review scans<\/h2>/, 'back on the list');
+  assert.match(a.element('#modalBody').innerHTML, />Normal</, 'the button offers to switch back');
+});
+
+test('review: the entry index is looked up again when tapped, so a stale one does nothing', () => {
+  const btn = { dataset: { i: '1' } }; // the second row's button; stale once that row is removed
+  const a = app({ all: { '[data-rev-remove]': [btn], '[data-rev-foil]': [], '[data-rev-print]': [] } });
+  a.call('cache', card());
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview');
+  btn.onclick(); // removes the second scan only
+  assert.equal(a.state().recent.length, 1, 'just that scan is gone');
+  assert.equal(a.state().collection.reduce((s, e) => s + e.qty, 0), 1, 'and its copy with it');
+  btn.onclick(); // the same stale index now points past the end: nothing happens
+  assert.equal(a.state().recent.length, 1);
+  assert.equal(a.state().collection.reduce((s, e) => s + e.qty, 0), 1);
+});
+
+test('review: Printing opens the picker; picking one changes the scan and returns to the list', async () => {
+  const btn = { dataset: { i: '0' } };
+  let cardFetches = 0, searches = 0;
+  const a = app({
+    all: { '[data-rev-print]': [btn], '[data-rev-foil]': [], '[data-rev-remove]': [] },
+    route: (url) => {
+      if (url.pathname === '/cards/sol-ring') {
+        cardFetches++;
+        return ok(card('sol-ring', { prints_search_uri: 'https://api.scryfall.com/cards/search?q=sol&unique=prints&page=1' }));
+      }
+      if (url.pathname === '/cards/search') {
+        searches++;
+        return ok({ data: [card('sol-ring'), otherPrinting()], has_more: false });
+      }
+      return failure(404);
+    },
+  });
+  a.call('cache', card()); // a slim cached card, no printings list yet
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview');
+  await btn.onclick();
+  const modal = () => a.element('#modalBody').innerHTML;
+  assert.match(modal(), /Change printing — Sol Ring/, 'the picker heading names the card');
+  assert.match(modal(), /id="printFilter"/);
+  assert.match(modal(), /id="printSel"/);
+  assert.match(modal(), /id="printCount"/, 'the count is there like in the card popup');
+  assert.equal(cardFetches, 1, 'the full card was fetched once');
+  assert.equal(searches, 1, 'one search for every printing');
+  assert.match(a.element('#printCount').textContent, /2 printings/);
+  assert.match(a.element('#printSel').innerHTML, /value="sol-cmm"[^>]*>Commander Masters \(CMM\) #1080 — \$2\.50/);
+  // Back returns to the list without changing anything
+  a.element('#revPrintBack').onclick();
+  assert.match(modal(), /<h2>Review scans<\/h2>/);
+  assert.equal(a.state().recent[0].cardId, 'sol-ring');
+  // picking the Commander Masters printing changes the scan and comes back to the list
+  await btn.onclick();
+  a.element('#printSel').value = 'sol-cmm';
+  a.element('#printSel').onchange();
+  assert.equal(a.state().recent[0].cardId, 'sol-cmm');
+  assert.deepEqual(json(d.cards), [{ cardId: 'sol-cmm', foil: false, qty: 1, board: 'main' }]);
+  assert.match(a.element('#toast').innerHTML, /Changed to Commander Masters \(CMM\) #1080 in Burn/);
+  assert.match(modal(), /<h2>Review scans<\/h2>/, 'back on the review list');
+  assert.equal(cardFetches, 1, 'the card and its printings were cached for the session');
+  assert.equal(searches, 1);
 });

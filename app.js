@@ -75,7 +75,7 @@ const defaultState = () => ({
   cards: {},          // scryfall id -> slim card data (cache)
   collection: [],     // {cardId, foil, qty, added, trade?} — trade: copies of this entry for trade (0..qty, key absent when 0)
   decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
-  recent: [],         // {cardId, foil, t}
+  recent: [],         // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?} — optional flags, absent = false
   settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false },
 });
 let state = defaultState();
@@ -879,15 +879,18 @@ function addTo(dest, cardId, foil, qty = 1, board = 'main') {
   }
   save();
 }
+/** Take copies out of the collection or a deck. Returns true when one was removed, false when there was
+    nothing to remove (no such deck, or no matching entry). */
 function removeFrom(dest, cardId, foil, qty = 1, board = 'main') {
   const list = dest === 'collection' ? state.collection : state.decks.find((x) => x.id === dest)?.cards;
-  if (!list) return;
+  if (!list) return false;
   const i = list.findIndex((x) => x.cardId === cardId && !!x.foil === !!foil && (dest === 'collection' || x.board === board));
-  if (i < 0) return;
+  if (i < 0) return false;
   list[i].qty -= qty;
   if (list[i].qty <= 0) list.splice(i, 1); // the last copy goes: the entry (and its trade count) goes with it
   else if (dest === 'collection' && (list[i].trade || 0) > list[i].qty) list[i].trade = list[i].qty; // never trade more than you own
   save();
+  return true;
 }
 /** How many of one owned entry's copies are marked for trade (the trade binder). Clamped to 0..qty; 0 drops the key. */
 function setTrade(cardId, foil, n) {
@@ -916,10 +919,60 @@ function addScanned(card, { quiet } = {}) {
   if (!quiet || dest !== 'none') toast(msg, 'Undo', () => undoScan(entry));
 }
 function undoScan(entry) {
-  const i = state.recent.indexOf(entry); if (i >= 0) state.recent.splice(i, 1);
-  if (entry.dest !== 'none') removeFrom(entry.dest, entry.cardId, entry.foil);
-  if (entry.alsoColl) removeFrom('collection', entry.cardId, entry.foil);
+  // an entry already undone or cleared (an old toast's Undo after Review removed it) must not take out more copies
+  const i = state.recent.indexOf(entry); if (i < 0) return;
+  state.recent.splice(i, 1);
+  // a destination that no longer had the copy when the scan was changed (destLost/collLost) isn't touched:
+  // whatever is there now is the user's own copy, not this scan's
+  if (entry.dest !== 'none' && !entry.destLost) removeFrom(entry.dest, entry.cardId, entry.foil);
+  if (entry.alsoColl && !entry.collLost) removeFrom('collection', entry.cardId, entry.foil);
   save(); renderAll();
+}
+/** Whether a printing comes in this finish (foil covers etched). A card with no finishes listed allows both. */
+function hasFinish(card, foil) {
+  const fin = card?.finishes;
+  if (!fin || !fin.length) return true;
+  return foil ? fin.some((f) => f === 'foil' || f === 'etched') : fin.includes('nonfoil');
+}
+/** Change a recent scan to another printing and/or finish, fixing the deck or collection it was added to:
+    the old copy comes out and the new one goes in. A copy is only added where one was removed, so a card
+    the user already moved or removed is never duplicated. Returns 'same' (nothing changed), 'moved' (every
+    copy swapped) or 'recent-only' (a destination no longer had it, so only the recent entry changed). */
+function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
+  if (!state.recent.includes(entry)) return 'gone'; // undone or cleared while a picker was open: change nothing
+  // a printing only comes in the finishes it has: no foil → normal, foil/etched only → foil
+  const card = state.cards[cardId];
+  if (!hasFinish(card, foil) && hasFinish(card, !foil)) foil = !foil;
+  if (cardId === entry.cardId && !!foil === !!entry.foil) return 'same';
+  const oldId = entry.cardId, oldFoil = entry.foil;
+  const swap = (dest) => {
+    // the collection copy's trade count moves with it, so a swapped card stays in the trade binder
+    const old = dest === 'collection' ? state.collection.find((x) => x.cardId === oldId && !!x.foil === !!oldFoil) : null;
+    const tradeBefore = old?.trade || 0;
+    if (!removeFrom(dest, oldId, oldFoil)) return false;
+    addTo(dest, cardId, foil);
+    const lost = tradeBefore - (old && state.collection.includes(old) ? old.trade || 0 : 0);
+    if (lost > 0) {
+      const now = state.collection.find((x) => x.cardId === cardId && !!x.foil === !!foil);
+      setTrade(cardId, foil, (now?.trade || 0) + lost);
+    }
+    return true;
+  };
+  // each destination: true (swapped), false (it no longer had the copy, or its deck was deleted), null (none).
+  // A destination that didn't have it is marked lost, so later changes and Remove leave whatever is there alone.
+  const saved = entry.dest && entry.dest !== 'none';
+  const deckOk = entry.dest === 'collection' || state.decks.some((d) => d.id === entry.dest);
+  const inDest = saved ? (!entry.destLost && deckOk ? swap(entry.dest) : false) : null;
+  const inColl = entry.alsoColl ? (!entry.collLost && swap('collection')) : null;
+  if (inDest === false) entry.destLost = true;
+  if (inColl === false) entry.collLost = true;
+  entry.cardId = cardId;
+  entry.foil = !!foil;
+  save(); renderAll();
+  const results = [inDest, inColl].filter((r) => r !== null);
+  if (results.every(Boolean)) return 'moved';
+  if (!results.some(Boolean)) return 'recent-only';
+  return inDest ? 'partial-collection' : 'partial-deck'; // one of deck/collection swapped, the other no longer had it
 }
 
 // ---------------------------------------------------------------- scan result (single)
@@ -988,6 +1041,98 @@ function renderRecent() {
   $('#recentList').innerHTML = list.length
     ? list.slice(0, 100).map((r) => cardRow(r, { sub: r.dest && r.dest !== 'none' ? ' · → ' + esc(destLabel(r.dest)) : '' })).join('')
     : `<li class="empty">Scanned cards show up here with their prices.</li>`;
+}
+
+// ---------------------------------------------------------------- review scans
+/** The Review scans screen (modal): the newest 50 cached scans, each fixable in place — another printing,
+    foil on or off, or remove (which undoes the scan, copies and all). Each button's data-i points into the
+    entries captured when the list was drawn, not into state.recent, so a scan added meanwhile (auto-scan, an
+    Undo) can't shift a button onto another card; an entry no longer in recent is ignored. */
+function openScanReview() {
+  ++modalSeq; // stops a printing list still loading from the picker this list replaces
+  const rows = state.recent.filter((entry) => state.cards[entry.cardId]).slice(0, 50).map((entry, i) => ({ entry, i }));
+  showModal(`<h2>Review scans</h2>
+    <ul class="cards">${rows.map(reviewRowHtml).join('')}</ul>
+    ${rows.length ? '' : '<p class="empty">No recent scans to review.</p>'}`);
+  const at = (b) => { const e = rows[Number(b.dataset.i)]?.entry; return e && state.recent.includes(e) ? e : null; };
+  $$('[data-rev-print]').forEach((b) => (b.onclick = () => { const entry = at(b); return entry ? openReviewPrinting(entry) : undefined; }));
+  $$('[data-rev-foil]').forEach((b) => (b.onclick = () => {
+    const entry = at(b); if (!entry) return;
+    const foil = !entry.foil, r = changeScan(entry, { foil });
+    scanChangeToast(r, entry, `Now ${foil ? 'foil' : 'normal'}`);
+    openScanReview();
+  }));
+  $$('[data-rev-remove]').forEach((b) => (b.onclick = () => {
+    const entry = at(b); if (!entry) return;
+    const name = state.cards[entry.cardId]?.name || 'the scan';
+    undoScan(entry);
+    toast(`Removed ${name}`);
+    openScanReview();
+  }));
+}
+/** One review row: the card like a recent row, plus where the scan went and the three fix buttons wrapped
+    under the info. The row doesn't open the card popup: that would replace the review list with no way back. */
+function reviewRowHtml({ entry, i }) {
+  const c = state.cards[entry.cardId], foil = !!entry.foil;
+  // the toggle works when the other finish exists, or when the current one doesn't (a scan marked foil by mistake)
+  const canToggle = hasFinish(c, !foil) || !hasFinish(c, foil);
+  const gone = entry.dest && entry.dest !== 'none' && entry.dest !== 'collection' && !state.decks.some((d) => d.id === entry.dest);
+  const coll = entry.alsoColl && !entry.collLost ? ' + Collection' : '';
+  const dest = gone ? ' · its deck was deleted'
+    : entry.destLost ? ` · no longer in ${esc(destLabel(entry.dest))}${coll ? ` → Collection` : ''}`
+    : entry.dest && entry.dest !== 'none' ? ` → ${esc(destLabel(entry.dest))}${coll}` : ' · not saved';
+  return `<li class="rev">
+    <img src="${esc(c.thumb)}" alt="" loading="lazy">
+    <div class="meta">
+      <div class="n">${esc(c.name)}${foil ? '<span class="badge foil">FOIL</span>' : ''}</div>
+      <div class="s">${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${money(unitPrice(c, foil))}${dest}</div>
+    </div>
+    <div class="rev-actions">
+      <button class="btn small ghost" data-rev-print data-i="${i}">Printing</button>
+      <button class="btn small ghost" data-rev-foil data-i="${i}"${canToggle ? '' : ' disabled'}>${foil ? 'Normal' : 'Foil'}</button>
+      <button class="btn small ghost danger" data-rev-remove data-i="${i}">Remove</button>
+    </div>
+  </li>`;
+}
+/** "Printing" on a review row: pick another printing in the modal (the same picker as the card popup), then
+    go back to the list. */
+async function openReviewPrinting(entry) {
+  let c = state.cards[entry.cardId];
+  if (!c) return openScanReview();
+  if (!c.prints_uri) { // cached before its printings loaded: fetch the full card once
+    const my = ++modalSeq;
+    showModal('<p class="muted">Loading…</p>');
+    try { c = cache(await sf('/cards/' + encodeURIComponent(entry.cardId))); }
+    catch { if (my === modalSeq) { toast('Couldn’t load the card'); openScanReview(); } return; }
+    if (my !== modalSeq) return;
+  }
+  showModal(`<h2>Change printing — ${esc(c.name)}</h2>
+    <label class="field"><span>Printing <small class="muted" id="printCount"></small></span>
+      <input type="search" id="printFilter" placeholder="Find: set name, code, number or year" autocomplete="off" enterkeyhint="search">
+      <select id="printSel"><option value="${esc(c.id)}">${esc(c.set_name)} (${esc(c.set.toUpperCase())}) #${esc(c.cn)}</option></select></label>
+    <button class="btn" style="margin-top:12px" id="revPrintBack">Back</button>`);
+  $('#revPrintBack').onclick = () => openScanReview();
+  await wirePrintingPicker(c, ++modalSeq, {
+    onPick: (id) => {
+      const r = changeScan(entry, { cardId: id });
+      const p = state.cards[id];
+      scanChangeToast(r, entry, `Changed to ${p ? `${p.set_name} (${p.set.toUpperCase()}) #${p.cn}` : 'another printing'}`);
+      openScanReview();
+    },
+  });
+}
+/** The toast after a review change: what changed and where — or that the destination no longer had the
+    copy, so only the recent entry moved. */
+function scanChangeToast(r, entry, what) {
+  if (r === 'same') return;
+  if (r === 'gone') return toast('That scan was already undone — nothing changed');
+  const deck = entry.dest !== 'collection' && entry.dest !== 'none' && state.decks.find((d) => d.id === entry.dest);
+  const where = entry.dest === 'none' ? 'recent scans' : entry.dest === 'collection' || deck ? destLabel(entry.dest) : null;
+  if (r === 'partial-collection') return toast(`${what} in ${where} — the collection no longer had its copy`);
+  if (r === 'partial-deck') return toast(`${what} in Collection — ${where ? `${where} no longer had it` : 'its deck was deleted'}`);
+  toast(r === 'moved'
+    ? `${what} in ${where}${entry.alsoColl ? ' + Collection' : ''}`
+    : where ? `Changed in recent scans only — it wasn’t in ${where} any more` : 'Changed in recent scans only — its deck was deleted');
 }
 
 // ---------------------------------------------------------------- search
@@ -1126,33 +1271,43 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
     renderAll();
   }));
   // picking a printing reopens the popup on it; the filter text carries over so you can compare the next one
-  $('#printSel').onchange = () => { const id = $('#printSel').value; if (id) openCard(id, { afterAdd, defaultDest: destSel.value, printFilter: $('#printFilter').value }); };
+  await wirePrintingPicker(c, my, {
+    initialFilter: printFilter,
+    onPick: (id) => openCard(id, { afterAdd, defaultDest: destSel.value, printFilter: $('#printFilter').value }),
+  });
+}
+
+/** Load and wire the printing picker — #printFilter + #printSel — in whatever modal is showing: the same
+    session cache (printsCache), the same load-every-page loop, the same staleness check against `my` (a
+    newer modal load makes this one stale) and the same debounced filter. `onPick(id)` runs when the user
+    picks a printing (a non-empty value). */
+async function wirePrintingPicker(c, my, { initialFilter, onPick } = {}) {
+  if (!c.prints_uri) return;
   // load printings: every page (basic lands have over a thousand), redrawing the list as pages arrive.
   // A complete list is kept for the session per card, so picking another printing doesn't load it all again.
-  if (c.prints_uri) {
-    const key = c.oracle_id || c.id, cached = printsCache.get(key);
-    const entry = cached || { list: [], done: false, failed: false };
-    let timer;
-    const draw = () => { if (my === modalSeq && $('#printSel') && $('#printFilter')) renderPrintings(entry, c.id); };
-    if (printFilter) $('#printFilter').value = printFilter;
-    $('#printFilter').oninput = () => { clearTimeout(timer); timer = setTimeout(draw, 120); }; // not every keystroke
-    draw();
-    if (cached) return;
-    try {
-      let url = c.prints_uri;
-      while (url && entry.list.length < 3000) {
-        const r = await sf(url); if (my !== modalSeq) return; // popup closed or replaced: stop loading
-        // hide digital-only versions, but always keep the one currently shown
-        entry.list.push(...r.data.filter((p) => !p.digital || p.id === c.id)); url = r.has_more ? r.next_page : null;
-        // cache new printings only: overwriting a cached card here would skip price-change tracking (cache())
-        r.data.forEach((p) => { if (!state.cards[p.id]) state.cards[p.id] = slim(p); });
-        draw();
-      }
-      entry.done = true; printsCache.set(key, entry);
-      save();
-    } catch { entry.failed = true; }
-    draw();
-  }
+  const key = c.oracle_id || c.id, cached = printsCache.get(key);
+  const entry = cached || { list: [], done: false, failed: false };
+  let timer;
+  const draw = () => { if (my === modalSeq && $('#printSel') && $('#printFilter')) renderPrintings(entry, c.id); };
+  $('#printSel').onchange = () => { const id = $('#printSel').value; if (id) onPick && onPick(id); };
+  if (initialFilter) $('#printFilter').value = initialFilter;
+  $('#printFilter').oninput = () => { clearTimeout(timer); timer = setTimeout(draw, 120); }; // not every keystroke
+  draw();
+  if (cached) return;
+  try {
+    let url = c.prints_uri;
+    while (url && entry.list.length < 3000) {
+      const r = await sf(url); if (my !== modalSeq) return; // popup closed or replaced: stop loading
+      // hide digital-only versions, but always keep the one currently shown
+      entry.list.push(...r.data.filter((p) => !p.digital || p.id === c.id)); url = r.has_more ? r.next_page : null;
+      // cache new printings only: overwriting a cached card here would skip price-change tracking (cache())
+      r.data.forEach((p) => { if (!state.cards[p.id]) state.cards[p.id] = slim(p); });
+      draw();
+    }
+    entry.done = true; printsCache.set(key, entry);
+    save();
+  } catch { entry.failed = true; }
+  draw();
 }
 const printsCache = new Map(); // oracle_id -> { list, done } of a card's printings, complete lists only, per session
 /** Does a printing match every word of the filter? Words are matched against its set name and set code;
@@ -1650,6 +1805,7 @@ function init() {
   $('#autoBtn').onclick = () => (cam.auto ? stopAuto() : startAuto());
   $('#photoInput').onchange = (e) => { const f = e.target.files[0]; if (f) scanPhoto(f); e.target.value = ''; };
   $('#manualBtn').onclick = () => manualEntry();
+  $('#recentReviewBtn').onclick = () => openScanReview();
   $('#recentClearBtn').onclick = () => { if (state.recent.length && confirm('Clear recent scans? (Cards already added to your collection or decks stay there.)')) { state.recent = []; save(); renderRecent(); } };
   $('#recentAddAllBtn').onclick = () => {
     const items = state.recent.filter((r) => state.cards[r.cardId] && (!r.dest || r.dest === 'none'));
