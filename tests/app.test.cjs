@@ -254,8 +254,8 @@ test('parseList reads Deckbox CSV: full set name Edition gives no set; card numb
   const items = a.call('parseList', csv);
   assert.equal(items.format, 'Deckbox');
   assert.deepEqual(json(items), [
-    { qty: 2, name: 'Sol Ring', set: '', cn: '263', foil: false, board: 'main', trade: 1 },
-    { qty: 1, name: 'Alela, Artful Provocateur', set: '', cn: '1', foil: true, board: 'main' },
+    { qty: 2, name: 'Sol Ring', set: '', cn: '263', foil: false, board: 'main', setName: 'Commander 2021', trade: 1 },
+    { qty: 1, name: 'Alela, Artful Provocateur', set: '', cn: '1', foil: true, board: 'main', setName: 'Commander 2021' },
   ]);
   // a plain CSV export (ours) is still recognized as such, and its rows unchanged
   const plain = a.call('parseList', 'Count,Name\r\n2,Sol Ring');
@@ -274,6 +274,47 @@ test('review: quotes inside a quoted cell, a code-like Deckbox set name, and "Et
   assert.equal(json(a.call('parseList', deckbox))[0].set, '', 'a set name that looks like a code is still a name');
   const fin = (f) => json(a.call('parseList', `Quantity,Name,Finish\r\n1,Opt,${f}`))[0].foil;
   assert.deepEqual(['Etched Foil', 'FOIL', 'Normal', 'nonfoil', 'Non-Foil', ''].map(fin), [true, true, false, false, false, false]);
+});
+
+test('review (Sonnet): Deckbox set names become codes, so rows import the exact printing', async () => {
+  const reports = [];
+  const a = app({ route: (url, body) => {
+    if (url.pathname === '/sets') return ok({ data: [{ code: 'c21', name: 'Commander 2021' }, { code: 'mir', name: 'Mirage' }] });
+    if (url.pathname === '/cards/collection') {
+      assert.deepEqual(body.identifiers, [{ set: 'c21', collector_number: '263' }, { set: 'mir', collector_number: '1' }, { name: 'Opt' }]);
+      return ok({ data: [card(), card('orni', { name: 'Ornithopter' }), card('opt', { name: 'Opt' })] });
+    }
+    return failure(404);
+  } });
+  const csv = 'Count,Tradelist Count,Name,Edition,Card Number,Foil\r\n2,0,Sol Ring,Commander 2021,263,\r\n1,0,Ornithopter,Mirage,1,\r\n1,0,Opt,Some Unknown Set,5,\r\n';
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.equal(a.requests.filter((r) => r.url.pathname === '/sets').length, 1, 'the set list is fetched once');
+  assert.equal(reports.at(-1), 'Deckbox CSV: imported 4 cards. 1 matched by name only — check their printings.', 'an unknown set name is flagged');
+});
+
+test('review (Sonnet): a row marks at most its own copies for trade; any category can name the board; a blank line before the header', async () => {
+  const route = (url, body) => (url.pathname === '/cards/collection' ? ok({ data: body.identifiers.map(() => card()) }) : failure(404));
+  const a = app({ route });
+  a.call('addTo', 'collection', 'sol-ring', false, 5);
+  await a.call('importList', 'Count,Tradelist Count,Name,Edition\r\n1,3,Sol Ring,c21\r\n', 'collection', () => {});
+  assert.deepEqual([a.state().collection[0].qty, a.state().collection[0].trade], [6, 1]);
+  assert.equal(json(a.call('parseList', 'Quantity,Name,Category\r\n1,Sol Ring,"Ramp,Commander"'))[0].board, 'commander');
+  const items = a.call('parseList', '\r\n\r\nQuantity,Name,Edition Code\r\n2,Opt,m21');
+  assert.equal(items.format, 'Archidekt');
+  assert.deepEqual(json(items), [{ qty: 2, name: 'Opt', set: 'm21', cn: '', foil: false, board: 'main' }]);
+});
+
+test('review: a set and number that point at another card fall back to the row\'s name', async () => {
+  const reports = [];
+  const a = app({ route: (url) => {
+    if (url.pathname === '/cards/collection') return ok({ data: [card('well', { name: 'Wellspring' }), card('fire', { name: 'Fire // Ice' })] });
+    if (url.searchParams.get('fuzzy') === 'Ornithopter') return ok(card('orni', { name: 'Ornithopter' }));
+    return failure(404);
+  } });
+  const csv = 'Quantity,Name,Set code,Collector number\r\n1,Ornithopter,mir,288\r\n1,Fire,mh2,290\r\n';
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.deepEqual(json(a.state().collection.map((e) => e.cardId)).sort(), ['fire', 'orni'], 'not Wellspring; a split card matches its front name');
+  assert.match(reports.at(-1), /1 matched by name only/);
 });
 
 test('importList sends the exact printing for rows that carry one and falls back by name', async () => {

@@ -1602,20 +1602,22 @@ function csvFormatOf(cols) {
   return 'CSV';
 }
 function boardOfCell(v, fallback) {
-  const first = String(v || '').split(',')[0].trim().toLowerCase();
-  if (/^(commanders?)$/.test(first)) return 'commander';
-  if (/^(side|sideboard)$/.test(first)) return 'side';
-  if (/^(maybeboard|maybe|considering)$/.test(first)) return 'maybe';
-  if (!first) return fallback;
+  // a cell can hold several categories ("Ramp,Commander"): any board name among them decides
+  const tags = String(v || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (!tags.length) return fallback;
+  if (tags.some((t) => /^commanders?$/.test(t))) return 'commander';
+  if (tags.some((t) => /^(side|sideboard)$/.test(t))) return 'side';
+  if (tags.some((t) => /^(maybeboard|maybe|considering)$/.test(t))) return 'maybe';
   return 'main';
 }
 function parseList(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/); // a BOM before the header is fine
   const out = []; let board = 'main';
-  let csvCols = null, format = '';
-  lines.forEach((raw, i) => {
+  let csvCols = null, format = '', first = true;
+  lines.forEach((raw) => {
     const l = raw.trim(); if (!l) return;
-    if (i === 0 && /name/i.test(l) && l.includes(',')) { // header row: which app's CSV is this?
+    const isFirst = first; first = false; // the header is the first non-empty line (blank lines before it are fine)
+    if (isFirst && /name/i.test(l) && l.includes(',')) { // header row: which app's CSV is this?
       csvCols = splitCsv(l).map((s) => s.toLowerCase());
       format = csvFormatOf(csvCols);
       return;
@@ -1632,22 +1634,25 @@ function parseList(text) {
       let nameI = -1; // the card's name: a "card number" column is never the name
       for (const k of ['name', 'card name', 'card']) { const j = colAt(csvCols, k); if (j >= 0 && !/^card number/.test(csvCols[j])) { nameI = j; break; } }
       const name = nameI >= 0 ? (c[nameI] || '') : '';
-      // Deckbox's Edition is always a set name ("Mirage" would pass for a code), so it never gives a set
-      const set = String(get(['set code', 'edition code']) || (format === 'Deckbox' ? '' : get(['set', 'edition'])) || '').toLowerCase();
+      // set code columns by exact header; Deckbox's Edition and any "set name" column hold a set NAME
+      // ("Mirage" would pass for a code), which importList turns into a code through Scryfall's set list
+      const exact = (...ks) => { for (const k of ks) { const j = csvCols.indexOf(k); if (j >= 0 && c[j]) return c[j]; } return ''; };
+      const codeCell = exact('set code', 'edition code', 'set', 'setcode', ...(format === 'Deckbox' ? [] : ['edition']));
+      const setNameCell = exact('set name', 'edition name', ...(format === 'Deckbox' ? ['edition'] : []));
+      const set = SET_CODE.test(codeCell) ? codeCell.toLowerCase() : '';
       const cn = get(['collector number', 'collector', 'card number']);
       const foilCell = get(['foil', 'finish', 'printing']).toLowerCase();
       const idCell = get(['scryfall id', 'scryfall_id']);
       const tradeCell = parseInt(get(['tradelist count', 'trade count', 'trade']), 10);
-      // a full set name (Deckbox's Edition, "Commander 2021") is no set code: match by name instead
       const item = {
-        qty, name,
-        set: SET_CODE.test(set) ? set : '',
+        qty, name, set,
         cn: String(cn || ''),
         // "foil", "etched", "Etched Foil", "yes", "true" — but not "nonfoil" / "non-foil"
         foil: !/^non-?foil$/.test(foilCell) && /foil|etched|^(yes|true)$/.test(foilCell),
         board: boardOfCell(get(['board', 'category', 'section']), board),
       };
       if (SCRYFALL_ID.test(idCell)) item.id = idCell;
+      if (!set && (setNameCell || codeCell)) item.setName = setNameCell || codeCell; // resolved to a code on import
       if (Number.isInteger(tradeCell) && tradeCell > 0) item.trade = tradeCell;
       out.push(item);
       return;
@@ -1673,6 +1678,14 @@ function identifierOf(x) {
   if (x.set) return { name: x.name, set: x.set };
   return { name: x.name };
 }
+let setCodesByName = null; // lowercased set name -> code, from Scryfall's /sets (fetched once per session)
+async function setCodeOfName(name) {
+  if (!setCodesByName) {
+    const r = await sf('/sets');
+    setCodesByName = new Map(r.data.map((x) => [x.name.toLowerCase(), x.code]));
+  }
+  return setCodesByName.get(String(name).trim().toLowerCase()) || '';
+}
 async function importList(text, dest, report) {
   const items = parseList(text);
   if (!items.length) return report('Nothing to import.');
@@ -1683,6 +1696,8 @@ async function importList(text, dest, report) {
   const boardOf = (it) => (['main', 'side', 'commander', 'maybe'].includes(it.board) ? it.board : 'main');
   let namedOnly = 0;
   try {
+    // rows that name their set (Deckbox) get its code, so set + collector number finds the exact printing
+    for (const it of items) if (it.setName && !it.set) it.set = await setCodeOfName(it.setName);
     for (let i = 0; i < items.length; i += 75) {
       const chunk = items.slice(i, i + 75);
       const ids = chunk.map(identifierOf);
@@ -1695,7 +1710,13 @@ async function importList(text, dest, report) {
       const retry = [];
       chunk.forEach((it, k) => {
         if (nf.has(JSON.stringify(ids[k]))) { retry.push(it); return; }
-        const c = found[fi++]; if (c) plan.push({ id: c.id, it });
+        const c = found[fi++]; if (!c) return;
+        // a set + number (or id) that points at a different card than the row names: trust the name instead
+        const same = (n) => norm(n) === norm(it.name) || norm(frontName(n)) === norm(frontName(it.name));
+        if (!ids[k].name && it.name && !same(c.name)) { retry.push(it); return; }
+        plan.push({ id: c.id, it });
+        // the row said which printing (a number or a set we couldn't resolve) but was looked up by name alone
+        if (ids[k].name && !ids[k].set && (it.cn || it.setName)) namedOnly++;
       });
       for (const it of retry) { // typos / odd spellings: let Scryfall's fuzzy match have a go
         try {
@@ -1713,7 +1734,8 @@ async function importList(text, dest, report) {
     // trade binder counts come along (collection only): never more than the entry's own qty, so setTrade clamps
     if (dest === 'collection' && it.trade) {
       const e = state.collection.find((x) => x.cardId === id && !!x.foil === !!it.foil);
-      if (e) setTrade(id, it.foil, (e.trade || 0) + it.trade);
+      // a row marks at most its own copies for trade, never copies the collection already held
+      if (e) setTrade(id, it.foil, (e.trade || 0) + Math.min(it.trade, it.qty));
     }
   });
   renderAll();
