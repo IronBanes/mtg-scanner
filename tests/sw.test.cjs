@@ -17,6 +17,10 @@ const versioned = [...html.matchAll(/(?:src|href)="([\w-]+\.(?:js|css)\?v=\d+)"/
 const current = 'mtgscan-r' + version;
 const complete = '/__release-complete__';
 
+test('the top bar links back to the IronBanes.github.io home page', () => {
+  assert.match(html, /<header class="topbar">[\s\S]*<a [^>]*href="https:\/\/ironbanes\.github\.io\/"[^>]*aria-label="Home[^"]*"[\s\S]*<\/header>/);
+});
+
 function worker({ failInstall = false, network = () => new Response('from network') } = {}) {
   const listeners = new Map(), stores = new Map(), requests = [], precache = [];
   let skipped = 0, claimed = 0;
