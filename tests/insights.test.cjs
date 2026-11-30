@@ -835,12 +835,14 @@ test('Keywords: a description means no wiki link; none means "No description her
   assert.ok(!cyclingItem.includes('kw-link'));
 });
 
-test('kwWikiLink: spaces become underscores, *cycling variants all go to Typecycling', () => {
+test('kwWikiLink: spaces become underscores, *cycling variants go to Typecycling (landcycling to Landcycling)', () => {
   const a = setup([]);
   const link = (k) => a.insights().kwWikiLink(k);
   assert.match(link('Swampcycling'), /wiki\/Typecycling"/, 'Swampcycling is Typecycling');
   assert.match(link('Plainscycling'), /wiki\/Typecycling"/);
-  assert.match(link('Basic landcycling'), /wiki\/Typecycling"/);
+  // review (Claude): landcycling has its own wiki page
+  assert.match(link('Basic landcycling'), /wiki\/Landcycling"/);
+  assert.match(link('Landcycling'), /wiki\/Landcycling"/);
   assert.match(link('Cycling'), /wiki\/Cycling"/, 'plain Cycling has its own page');
   assert.match(link('Ward—Pay life'), /wiki\/Ward%E2%80%94Pay_life"/, 'em dashes are URL-encoded, spaces already underscored');
   assert.match(link('Cumulative upkeep'), /wiki\/Cumulative_upkeep"/, 'spaces become underscores');

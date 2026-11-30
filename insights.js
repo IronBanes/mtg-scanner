@@ -410,7 +410,8 @@ function statsHtml(d) {
 /** Wiki page for a keyword with no description here: the keyword with spaces as underscores, except
     any *cycling variant (Swampcycling, Slivercycling, Basic landcycling, …), which is all "Typecycling". */
 function kwWikiLink(k) {
-  const page = /cycling$/i.test(k) && k !== 'Cycling' ? 'Typecycling' : String(k).replace(/ /g, '_');
+  const page = /landcycling$/i.test(k) ? 'Landcycling' // its own wiki page (Basic landcycling too)
+    : /cycling$/i.test(k) && k !== 'Cycling' ? 'Typecycling' : String(k).replace(/ /g, '_');
   return `<a class="kw-link" href="https://mtg.fandom.com/wiki/${encodeURIComponent(page)}" target="_blank" rel="noopener">Read about ${esc(k)} on the MTG Wiki ↗</a>`;
 }
 function wireStats(d) {
