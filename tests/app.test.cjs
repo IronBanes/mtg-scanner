@@ -317,6 +317,32 @@ test('review: a set and number that point at another card fall back to the row\'
   assert.match(reports.at(-1), /1 matched by name only/);
 });
 
+test('review (Sonnet 2): split names look up by front face; folded accents and back faces still match; ids are trusted', async () => {
+  const a = app({ route: (url, body) => {
+    if (url.pathname === '/cards/collection') {
+      assert.deepEqual(body.identifiers, [
+        { name: 'Fire', set: 'dmr' }, { name: 'Fire' },
+        { set: 'ice', collector_number: '1' }, { set: 'dmr', collector_number: '2' },
+        { id: '44444444-4444-4444-4444-444444444444' },
+      ]);
+      return ok({ data: [
+        card('fire1', { name: 'Fire // Ice' }), card('fire2', { name: 'Fire // Ice' }),
+        card('limdul', { name: 'Lim-Dûl the Necromancer' }), card('fire3', { name: 'Fire // Ice' }),
+        card('alt', { name: 'Sol Ring' }),
+      ] });
+    }
+    return failure(404);
+  } });
+  const csv = 'Quantity,Name,Set code,Collector number,Scryfall ID\r\n'
+    + '1,Fire // Ice,dmr,,\r\n1,Fire // Ice,,,\r\n'
+    + '1,Lim-Dul the Necromancer,ice,1,\r\n1,Ice,dmr,2,\r\n'
+    + '1,A-Sol Ring (tagged),,,44444444-4444-4444-4444-444444444444\r\n';
+  const reports = [];
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.deepEqual(json(a.state().collection.map((e) => e.cardId)), ['fire1', 'fire2', 'limdul', 'fire3', 'alt']);
+  assert.equal(reports.at(-1), 'CSV: imported 5 cards.', 'none of these counts as matched by name only');
+});
+
 test('importList sends the exact printing for rows that carry one and falls back by name', async () => {
   const reports = [];
   const a = app({ route: (url, body) => {

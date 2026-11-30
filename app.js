@@ -1671,12 +1671,20 @@ function parseList(text) {
   items.format = format || 'text'; // which app's export this was (the import report names it)
   return items;
 }
+/** Whether a row's name is this card: accents and Æ folded ("Lim-Dul" is "Lim-Dûl"), and either face of a
+    split or double-faced card ("Ice" is "Fire // Ice"). */
+function sameCardName(cardName, rowName) {
+  const fold = (s) => norm(String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/æ/gi, 'ae'));
+  const want = fold(rowName);
+  return fold(cardName) === want || String(cardName).split(' // ').some((f) => fold(f) === want || fold(f) === fold(frontName(rowName)));
+}
 /** How to look one parsed row up on Scryfall: the exact printing when the row carries it. */
 function identifierOf(x) {
   if (x.id) return { id: x.id };
   if (x.set && x.cn) return { set: x.set, collector_number: x.cn };
-  if (x.set) return { name: x.name, set: x.set };
-  return { name: x.name };
+  // Scryfall's name identifiers miss a full "Fire // Ice" but find its front face, "Fire"
+  if (x.set) return { name: frontName(x.name), set: x.set };
+  return { name: frontName(x.name) };
 }
 let setCodesByName = null; // lowercased set name -> code, from Scryfall's /sets (fetched once per session)
 async function setCodeOfName(name) {
@@ -1711,9 +1719,9 @@ async function importList(text, dest, report) {
       chunk.forEach((it, k) => {
         if (nf.has(JSON.stringify(ids[k]))) { retry.push(it); return; }
         const c = found[fi++]; if (!c) return;
-        // a set + number (or id) that points at a different card than the row names: trust the name instead
-        const same = (n) => norm(n) === norm(it.name) || norm(frontName(n)) === norm(frontName(it.name));
-        if (!ids[k].name && it.name && !same(c.name)) { retry.push(it); return; }
+        // a set + number that points at a different card than the row names: trust the name instead
+        // (a Scryfall id is exact, so it's never second-guessed by a tagged or localized Name cell)
+        if (ids[k].set && ids[k].collector_number && it.name && !sameCardName(c.name, it.name)) { retry.push(it); return; }
         plan.push({ id: c.id, it });
         // the row said which printing (a number or a set we couldn't resolve) but was looked up by name alone
         if (ids[k].name && !ids[k].set && (it.cn || it.setName)) namedOnly++;
