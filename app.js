@@ -1688,7 +1688,7 @@ function ownedBySet() {
     if (!c || !c.set) return;
     let s = by.get(c.set);
     if (!s) { s = { name: c.set_name || c.set, cns: new Set(), copies: 0 }; by.set(c.set, s); }
-    s.cns.add(String(c.cn ?? ''));
+    if (c.cn !== undefined && c.cn !== null && String(c.cn) !== '') s.cns.add(String(c.cn)); // no number: can't count it
     s.copies += Number(e.qty) || 0;
   });
   return by;
@@ -1703,7 +1703,8 @@ function setProgress(owned, setsList) {
     const s = byCode.get(code);
     const total = s ? Math.max(0, Math.round(Number(s.card_count) || 0)) : o.cns.size;
     const have = Math.min(o.cns.size, total);
-    const pct = total ? Math.min(100, Math.round((have / total) * 100)) : 0;
+    // rounded down, so 100% only when every card is owned (499 / 500 is 99%, not 100%)
+    const pct = !total ? 0 : have >= total ? 100 : Math.min(99, Math.floor((have / total) * 100));
     rows.push({ code, name: s?.name || o.name, have, total, pct, released: s?.released_at || '' });
   });
   return rows.sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
@@ -1771,7 +1772,11 @@ async function loadSetCards(code, onpage, stale) {
     }
     entry.done = true;
     setCardsCache.set(code, entry);
-  } catch { entry.failed = true; }
+  } catch (e) {
+    // Scryfall answers a search with no results with a 404: that's an empty set, not a failure to retry
+    if (e.status === 404 && !entry.list.length) { entry.done = true; setCardsCache.set(code, entry); }
+    else entry.failed = true;
+  }
   return entry;
 }
 const SET_RARITIES = [['', 'All'], ['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['mythic', 'Mythic']];
@@ -1825,7 +1830,12 @@ async function openSetDetail(code) {
       <button type="button" class="seg-btn${tab === 'missing' ? ' active' : ''}" data-set-tab="missing">Missing</button>
       <button type="button" class="seg-btn${tab === 'owned' ? ' active' : ''}" data-set-tab="owned">Owned</button></div>`;
     const chips = `<div class="chips">${SET_RARITIES.map(([k, label]) => `<button type="button" class="chip${rarityFilter === k ? ' on' : ''}" data-rarity="${k}" aria-pressed="${rarityFilter === k ? 'true' : 'false'}">${label}</button>`).join('')}</div>`;
-    let html = `<p class="muted">${setHead.have} / ${setHead.total} owned</p>`;
+    // once the set's cards are in, count against them, so "have / total" and "Missing N" always add up;
+    // before that (or if /sets failed) the /sets numbers, or just how many you own
+    const head = entry.done && entry.list.length
+      ? `${entry.list.filter((raw) => ownSet.cns.has(String(raw.collector_number ?? ''))).length} / ${entry.list.length} owned`
+      : sets ? `${setHead.have} / ${setHead.total} owned` : `${ownSet.cns.size} owned`;
+    let html = `<p class="muted">${head}</p>`;
     if (entry.failed) {
       html += `<p class="empty">Couldn’t load this set’s cards.</p>
         <div class="center"><button class="btn primary" id="setRetry">Retry</button></div>`;
@@ -2338,7 +2348,9 @@ function identifierOf(x) {
 /** A set's code from its (lowercased) name — the shared /sets cache (see scryfallSets). */
 async function setCodeOfName(name) {
   const sets = await scryfallSets();
-  return sets.find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase())?.code || '';
+  // the last set with that name wins, as before the shared cache (two sets can share a name)
+  const want = String(name).trim().toLowerCase();
+  return sets.filter((x) => x.name.toLowerCase() === want).pop()?.code || '';
 }
 async function importList(text, dest, report) {
   const items = parseList(text);

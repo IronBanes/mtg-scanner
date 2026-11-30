@@ -3111,15 +3111,16 @@ test('setProgress: totals from /sets card_count, have capped at total, pct whole
   const sets = [SET('znr', 'Zendikar Rising', 280, '2020-09-25'), SET('mh2', 'Modern Horizons 2', 336, '2021-06-18')];
   assert.deepEqual(json(a.call('setProgress', owned, sets)), [
     { code: 'unk', name: 'Unknown Event', have: 4, total: 4, pct: 100, released: '' }, // not in /sets: total = have
-    { code: 'mh2', name: 'Modern Horizons 2', have: 2, total: 336, pct: 1, released: '2021-06-18' },
     { code: 'znr', name: 'Zendikar Rising', have: 3, total: 280, pct: 1, released: '2020-09-25' },
+    { code: 'mh2', name: 'Modern Horizons 2', have: 2, total: 336, pct: 0, released: '2021-06-18' }, // 0.6% rounds down
   ], 'pct descending, then name');
   // have is capped at total: numbers past card_count can't show more than the set
   assert.deepEqual(json(a.call('setProgress', new Map([['p9', { name: 'Portal', cns: new Set(['1', '2', '3', '4']), copies: 4 }]]), [SET('p9', 'Portal', 3, '1999-05-01')])),
     [{ code: 'p9', name: 'Portal', have: 3, total: 3, pct: 100, released: '1999-05-01' }]);
-  // pct rounds to a whole percent: 1 of 3 is 33%, 2 of 3 is 67%
+  // review (Sonnet): pct rounds DOWN, so 100% means complete: 1 of 3 is 33%, 2 of 3 is 66%, 499 of 500 is 99%
   assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(['1']), copies: 1 }]]), [SET('x', 'X', 3, '2020-01-01')])[0].pct, 33);
-  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(['1', '2']), copies: 2 }]]), [SET('x', 'X', 3, '2020-01-01')])[0].pct, 67);
+  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(['1', '2']), copies: 2 }]]), [SET('x', 'X', 3, '2020-01-01')])[0].pct, 66);
+  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(Array.from({ length: 499 }, (_, i) => String(i))), copies: 499 }]]), [SET('x', 'X', 500, '2020-01-01')])[0].pct, 99);
   // an equal pct ties on name
   assert.deepEqual(json(a.call('setProgress', new Map([
     ['b', { name: 'B Set', cns: new Set(['1']), copies: 1 }], ['a', { name: 'A Set', cns: new Set(['1']), copies: 1 }],
@@ -3359,7 +3360,7 @@ test('after adding a card from a set’s Missing list, reopening shows the new n
   a.call('cache', card('mir-2', { name: 'Opt', set: 'mir', set_name: 'Mirage', collector_number: '45' }));
   a.call('addTo', 'collection', 'mir-2', false, 1);
   await a.call('openSetCompletion'); // a fresh open recomputes from the collection
-  assert.match(a.element('#modalBody').innerHTML, /2 \/ 3 · 67%/, 'mir now: 2 of 3');
+  assert.match(a.element('#modalBody').innerHTML, /2 \/ 3 · 66%/, 'mir now: 2 of 3');
 });
 test('review: a set you own a card of never reads 0% — it says <1%', async () => {
   const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [{ code: 'c21', name: 'Commander 2021', card_count: 1067, released_at: '2021-04-23' }] }) : failure(404)) });
@@ -3367,4 +3368,34 @@ test('review: a set you own a card of never reads 0% — it says <1%', async () 
   a.call('addTo', 'collection', 'sol-ring', false);
   await a.call('openSetCompletion');
   assert.match(a.element('#modalBody').innerHTML, /1 \/ 1067 · &lt;1%|1 \/ 1067 · <1%/);
+});
+
+test('review (Sonnet): a set search with no results is an empty set, not a load failure', async () => {
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [] }) : failure(404)) });
+  a.call('cache', card('odd', { set: 'zzz', set_name: 'Odd Set' }));
+  a.call('addTo', 'collection', 'odd', false);
+  await a.call('openSetDetail', 'zzz');
+  const body = a.element('#setBody').innerHTML;
+  assert.ok(!body.includes('Couldn'), 'no endless "Couldn\'t load" + Retry');
+  assert.match(body, /Missing 0 cards/);
+});
+
+test('review (Sonnet): once a set\'s cards load, the header counts against them; a card without a number isn\'t counted', async () => {
+  const raw = (cn) => ({ id: 'r' + cn, name: 'Card ' + cn, collector_number: cn, rarity: 'common', prices: { usd: '0.10' }, image_uris: { small: '' } });
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [{ code: 'c21', name: 'Commander 2021', card_count: 999, released_at: '2021-04-23' }] })
+    : ok({ data: ['262', '263', '264'].map(raw), has_more: false })) });
+  a.call('cache', card()); // c21 #263
+  a.call('cache', card('nonum', { collector_number: '' }));
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('addTo', 'collection', 'nonum', false);
+  assert.deepEqual(json([...a.call('ownedBySet').get('c21').cns]), ['263'], 'the card with no number adds nothing');
+  await a.call('openSetDetail', 'c21');
+  const body = a.element('#setBody').innerHTML;
+  assert.match(body, /1 \/ 3 owned/, 'counted against the 3 cards the set really lists, not card_count 999');
+  assert.match(body, /Missing 2 cards/);
+});
+
+test('review (Sonnet): two sets with one name: the importer takes the last, as before', async () => {
+  const a = app({ route: () => ok({ data: [{ code: 'aaa', name: 'Twin' }, { code: 'bbb', name: 'Twin' }] }) });
+  assert.equal(await a.call('setCodeOfName', 'twin'), 'bbb');
 });
