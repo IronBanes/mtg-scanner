@@ -1547,7 +1547,9 @@ function exportText(format, entries, { boards } = {}) {
     };
     if (!boards) return rows.map(line).join('\n'); // a collection has no board headings
     const groups = [['Commander', 'commander'], ['Deck', 'main'], ['Sideboard', 'side'], ['Maybeboard', 'maybe']]
-      .map(([head, b]) => [head, rows.filter((e) => e.board === b).map(line)]).filter(([, lines]) => lines.length);
+      // an entry with no (or an unknown) board counts as main, as the importer reads it
+      .map(([head, b]) => [head, rows.filter((e) => (['commander', 'side', 'maybe'].includes(e.board) ? e.board : 'main') === b).map(line)])
+      .filter(([, lines]) => lines.length);
     return groups.map(([head, lines]) => [head, ...lines].join('\n')).join('\n\n');
   }
   const moxQuote = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -1590,6 +1592,7 @@ function openExport(name, entries, { deck } = {}) {
     <button class="btn export-btn" id="${expId(k)}" data-exp="${k}"><span>${label}</span><small>${hint}</small></button>`).join('')}`);
   EXPORTS.forEach(([k]) => ($('#' + expId(k)).onclick = async () => {
     hideModal();
+    if (!entries.some((e) => state.cards[e.cardId])) return toast('Nothing to export'); // no header-only files
     if (k === 'csv') return downloadCsv(name, entries);
     if (k === 'text') {
       const text = exportText('text', entries, { boards: deck });
@@ -1717,7 +1720,8 @@ function parseList(text) {
     const foil = /\*F\*|\*E\*|\(foil\)/i.test(rest); rest = rest.replace(/\*F\*|\*E\*|\(foil\)/gi, '').trim();
     // Moxfield/Archidekt "copy as text": *E* is etched, and their trailing [Category] / ^tag,#color^ annotations
     rest = rest.replace(/(?:\s*\[[^\]\n]*\]|\s*\^[^^\n]*\^)+\s*$/, '').trim();
-    const pm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([\w\-★]+)?\s*$/);
+    // collector numbers: 263, 263a, ★, ELD-123, 1.5, 1† — any run without spaces or parentheses
+    const pm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([^\s()]+)?\s*$/);
     const item = pm ? { qty, name: pm[1], set: pm[2].toLowerCase(), cn: pm[3] || '', foil, board } : { qty, name: rest, set: '', cn: '', foil, board };
     if (/^SB:/i.test(l)) item.board = 'side';
     out.push(item);

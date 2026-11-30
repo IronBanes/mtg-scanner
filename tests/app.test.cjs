@@ -338,7 +338,7 @@ test('the collection Export chooser: Collection files, trade counts along, empty
   assert.equal(a.stored.get(storageKey), stored);
 });
 
-test('an empty deck still exports: header-only CSVs, a Nothing-to-export toast for the text list', async () => {
+test('review (Sonnet): an empty deck exports nothing — no header-only files — and says so', async () => {
   const a = app();
   const d = a.call('createDeck', 'Empty');
   a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
@@ -347,13 +347,30 @@ test('an empty deck still exports: header-only CSVs, a Nothing-to-export toast f
   assert.equal([...a.element('#modalBody').innerHTML.matchAll(/data-exp=/g)].length, 5, 'the buttons are still there');
   a.eval('saveFile = async (fname, text) => { __saved = { fname, text }; }');
   a.eval('navigator.clipboard = { writeText: async (t) => { __copied = t; } }');
-  await a.element('#expMoxfield').onclick();
-  assert.equal(a.eval('__saved.fname'), 'Empty - Moxfield.csv');
-  assert.equal(a.eval('__saved.text').split('\r\n').length, 1, 'the file has just the header');
-  a.element('#deckCsv').onclick();
-  await a.element('#expText').onclick();
-  assert.equal(a.eval('typeof __copied'), 'undefined');
-  assert.match(a.element('#toast').innerHTML, /Nothing to export/);
+  for (const id of ['#expMoxfield', '#expCsv', '#expText']) {
+    a.element('#deckCsv').onclick();
+    await a.element(id).onclick();
+    assert.match(a.element('#toast').innerHTML, /Nothing to export/);
+  }
+  assert.equal(a.eval('typeof __saved'), 'undefined', 'no file saved');
+  assert.equal(a.eval('typeof __copied'), 'undefined', 'nothing copied');
+});
+
+test('review (Sonnet): odd collector numbers and board-less entries survive the text list round trip', () => {
+  const a = app();
+  a.call('cache', card('a', { name: 'Alpha Card', set: 'sld', collector_number: '1†' }));
+  a.call('cache', card('b', { name: 'Beta Card', set: 'c21', collector_number: '1.5' }));
+  a.call('cache', card('c', { name: 'Gamma Card', set: 'plst', collector_number: 'ELD-123' }));
+  const text = a.call('exportText', 'text', [
+    { cardId: 'a', qty: 1, foil: false, board: 'main' },
+    { cardId: 'b', qty: 2, foil: true },
+    { cardId: 'c', qty: 1, foil: false, board: 'side' },
+  ], { boards: true });
+  assert.deepEqual(json(a.call('parseList', text)).map(({ qty, name, set, cn, foil, board }) => [qty, name, set, cn, foil, board]), [
+    [1, 'Alpha Card', 'sld', '1†', false, 'main'],
+    [2, 'Beta Card', 'c21', '1.5', true, 'main'],
+    [1, 'Gamma Card', 'plst', 'ELD-123', false, 'side'],
+  ]);
 });
 
 test('plain list parser respects board headings, SB prefixes, and printing annotations', () => {
