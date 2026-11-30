@@ -20,8 +20,6 @@ export default [
       // `const { app, v, ...rest } = x` drops keys on purpose
       'no-unused-vars': ['error', { vars: 'local', args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
       'no-empty': ['error', { allowEmptyCatch: true }],
-      // a top-level function may share a name with a rarely used window property (status)
-      'no-redeclare': ['error', { builtinGlobals: false }],
     },
   },
   {
