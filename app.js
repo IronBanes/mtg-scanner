@@ -64,19 +64,39 @@ const STORE_KEY = 'mtgscan.v1';
 // Bump SCHEMA when the saved data's shape changes, and add a step to MIGRATIONS that upgrades
 // version n-1 data to n. Data is backed up before any upgrade and is never overwritten if it
 // can't be read, so app updates can't wipe a collection.
-const SCHEMA = 1;
+const SCHEMA = 2;
 const MIGRATIONS = {
-  // 2: (d) => { ...upgrade d from schema 1 to 2...; return d; },
+  // 2 (release 19): every collection copy gets a condition and language — what you own today is Near Mint
+  // and English. Scans that went to the collection remember the same, so Undo / Review find that copy.
+  2: (d) => {
+    (d.collection || []).forEach((e) => { if (e && typeof e === 'object') { e.cond = e.cond || 'NM'; e.lang = e.lang || 'en'; } });
+    (d.recent || []).forEach((e) => {
+      if (e && typeof e === 'object' && (e.dest === 'collection' || e.alsoColl)) { e.cond = e.cond || 'NM'; e.lang = e.lang || 'en'; }
+    });
+    return d;
+  },
 };
+/** Bring saved data (local, or a restored backup) up to SCHEMA, step by step. */
+function migrate(data) {
+  const from = Number(data.schema) || 1;
+  for (let v = from + 1; v <= SCHEMA; v++) data = (MIGRATIONS[v] || ((d) => d))(data);
+  data.schema = SCHEMA;
+  return data;
+}
 const BACKUP_PREFIX = 'mtgscan.safety.';
 let saveBlocked = null; // reason string when saving is paused to protect data we couldn't read
 const defaultState = () => ({
   schema: SCHEMA,
   cards: {},          // scryfall id -> slim card data (cache)
-  collection: [],     // {cardId, foil, qty, added, trade?} — trade: copies of this entry for trade (0..qty, key absent when 0)
+  // {cardId, foil, qty, added, cond, lang, trade?} — one entry per copy kind: printing + finish + condition
+  // (NM/LP/MP/HP/DMG) + language (en, ja, …); trade: copies of this entry for trade (0..qty, key absent when 0)
+  collection: [],
   decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
-  recent: [],         // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?} — optional flags, absent = false
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false },
+  // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?, cond?, lang?} — optional flags, absent = false;
+  // cond/lang: the collection copy the scan added (when it went to the collection)
+  recent: [],
+  // cond/lang: what new collection copies are (Settings)
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -95,8 +115,7 @@ function load() {
       saveBlocked = 'newer data';
     } else if (from < SCHEMA) {
       keepSafetyCopy('before-schema-' + (from + 1), raw);
-      for (let v = from + 1; v <= SCHEMA; v++) data = (MIGRATIONS[v] || ((d) => d))(data);
-      data.schema = SCHEMA;
+      data = migrate(data);
     }
     validateBackup(data);
   } catch (e) {
@@ -869,10 +888,28 @@ async function handleNewDeckOption(sel, onPick) {
   else onPick(null);
 }
 
-function addTo(dest, cardId, foil, qty = 1, board = 'main') {
+// ---------------------------------------------------------------- copies: condition and language (release 19)
+const CONDITIONS = [['NM', 'Near Mint'], ['LP', 'Lightly Played'], ['MP', 'Moderately Played'], ['HP', 'Heavily Played'], ['DMG', 'Damaged']];
+const LANGS = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'],
+  ['ja', 'Japanese'], ['ko', 'Korean'], ['ru', 'Russian'], ['zhs', 'Chinese (Simplified)'], ['zht', 'Chinese (Traditional)']];
+const condOf = (e) => (CONDITIONS.some(([k]) => k === e?.cond) ? e.cond : 'NM');
+const langOf = (e) => (LANGS.some(([k]) => k === e?.lang) ? e.lang : 'en');
+/** What a new collection copy is when nothing says otherwise: Settings → New copies. */
+const newCopy = () => ({ cond: condOf(state.settings), lang: langOf(state.settings) });
+/** The collection entry for one kind of copy. With `copy` ({ cond, lang }) only that exact kind;
+    without it (an older caller that only knows the printing and finish), the Near Mint English one
+    first, else any copy of that printing and finish. */
+function collectionEntry(cardId, foil, copy) {
+  const same = (x) => x.cardId === cardId && !!x.foil === !!foil;
+  if (copy) return state.collection.find((x) => same(x) && condOf(x) === condOf(copy) && langOf(x) === langOf(copy));
+  return state.collection.find((x) => same(x) && condOf(x) === 'NM' && langOf(x) === 'en') || state.collection.find(same);
+}
+
+function addTo(dest, cardId, foil, qty = 1, board = 'main', copy = null) {
   if (dest === 'collection') {
-    const e = state.collection.find((x) => x.cardId === cardId && !!x.foil === !!foil);
-    if (e) e.qty += qty; else state.collection.push({ cardId, foil: !!foil, qty, added: Date.now() });
+    const kind = { cond: condOf(copy || newCopy()), lang: langOf(copy || newCopy()) };
+    const e = collectionEntry(cardId, foil, kind);
+    if (e) e.qty += qty; else state.collection.push({ cardId, foil: !!foil, qty, added: Date.now(), ...kind });
   } else {
     const d = state.decks.find((x) => x.id === dest); if (!d) return;
     const e = d.cards.find((x) => x.cardId === cardId && !!x.foil === !!foil && x.board === board);
@@ -882,10 +919,12 @@ function addTo(dest, cardId, foil, qty = 1, board = 'main') {
 }
 /** Take copies out of the collection or a deck. Returns true when one was removed, false when there was
     nothing to remove (no such deck, or no matching entry). */
-function removeFrom(dest, cardId, foil, qty = 1, board = 'main') {
+function removeFrom(dest, cardId, foil, qty = 1, board = 'main', copy = null) {
   const list = dest === 'collection' ? state.collection : state.decks.find((x) => x.id === dest)?.cards;
   if (!list) return false;
-  const i = list.findIndex((x) => x.cardId === cardId && !!x.foil === !!foil && (dest === 'collection' || x.board === board));
+  // a collection copy is one condition + language (exact when `copy` is given, see collectionEntry)
+  const i = dest === 'collection' ? list.indexOf(collectionEntry(cardId, foil, copy))
+    : list.findIndex((x) => x.cardId === cardId && !!x.foil === !!foil && x.board === board);
   if (i < 0) return false;
   list[i].qty -= qty;
   if (list[i].qty <= 0) list.splice(i, 1); // the last copy goes: the entry (and its trade count) goes with it
@@ -894,8 +933,8 @@ function removeFrom(dest, cardId, foil, qty = 1, board = 'main') {
   return true;
 }
 /** How many of one owned entry's copies are marked for trade (the trade binder). Clamped to 0..qty; 0 drops the key. */
-function setTrade(cardId, foil, n) {
-  const e = state.collection.find((x) => x.cardId === cardId && !!x.foil === !!foil);
+function setTrade(cardId, foil, n, copy = null) {
+  const e = collectionEntry(cardId, foil, copy);
   if (!e) return;
   const t = Math.max(0, Math.min(Math.round(Number(n) || 0), e.qty));
   if (t > 0) e.trade = t; else delete e.trade;
@@ -912,9 +951,13 @@ function addScanned(card, { quiet } = /** @type {{ quiet?: boolean }} */ ({})) {
   const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
   const entry = { cardId: card.id, foil, t: Date.now(), dest };
   if (also) entry.alsoColl = true; // so Undo takes it out of the collection too
+  // a scan into the collection remembers which copy it added (Settings → New copies), so Undo and Review
+  // take out or change that copy and not another condition's
+  const copy = dest === 'collection' || also ? newCopy() : null;
+  if (copy) Object.assign(entry, copy);
   state.recent.unshift(entry); state.recent = state.recent.slice(0, 300);
-  if (dest !== 'none') addTo(dest, card.id, foil);
-  if (also) addTo('collection', card.id, foil);
+  if (dest !== 'none') addTo(dest, card.id, foil, 1, 'main', copy);
+  if (also) addTo('collection', card.id, foil, 1, 'main', copy);
   save(); renderRecent();
   const msg = dest === 'none' ? `${card.name} — ${money(unitPrice(card, foil))}` : `Added ${card.name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`;
   if (!quiet || dest !== 'none') toast(msg, 'Undo', () => undoScan(entry));
@@ -925,9 +968,15 @@ function undoScan(entry) {
   state.recent.splice(i, 1);
   // a destination that no longer had the copy when the scan was changed (destLost/collLost) isn't touched:
   // whatever is there now is the user's own copy, not this scan's
-  if (entry.dest !== 'none' && !entry.destLost) removeFrom(entry.dest, entry.cardId, entry.foil);
-  if (entry.alsoColl && !entry.collLost) removeFrom('collection', entry.cardId, entry.foil);
+  const copy = scanCopy(entry);
+  if (entry.dest !== 'none' && !entry.destLost) removeFrom(entry.dest, entry.cardId, entry.foil, 1, 'main', copy);
+  if (entry.alsoColl && !entry.collLost) removeFrom('collection', entry.cardId, entry.foil, 1, 'main', copy);
   save(); renderAll();
+}
+/** The collection copy a recent scan added: its condition and language when it recorded them (release 19+);
+    an older scan records none, so the Near Mint English copy is taken first (see collectionEntry). */
+function scanCopy(entry) {
+  return entry.cond || entry.lang ? { cond: condOf(entry), lang: langOf(entry) } : null;
 }
 /** Whether a printing comes in this finish (foil covers etched). A card with no finishes listed allows both. */
 function hasFinish(card, foil) {
@@ -946,16 +995,19 @@ function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
   if (!hasFinish(card, foil) && hasFinish(card, !foil)) foil = !foil;
   if (cardId === entry.cardId && !!foil === !!entry.foil) return 'same';
   const oldId = entry.cardId, oldFoil = entry.foil;
+  // the collection copy keeps its condition and language: only the printing or finish changes
+  const scanned = scanCopy(entry);
   const swap = (dest) => {
     // the collection copy's trade count moves with it, so a swapped card stays in the trade binder
-    const old = dest === 'collection' ? state.collection.find((x) => x.cardId === oldId && !!x.foil === !!oldFoil) : null;
+    const old = dest === 'collection' ? collectionEntry(oldId, oldFoil, scanned) : null;
+    const copy = dest === 'collection' && old ? { cond: condOf(old), lang: langOf(old) } : scanned;
     const tradeBefore = old?.trade || 0;
-    if (!removeFrom(dest, oldId, oldFoil)) return false;
-    addTo(dest, cardId, foil);
+    if (!removeFrom(dest, oldId, oldFoil, 1, 'main', scanned)) return false;
+    addTo(dest, cardId, foil, 1, 'main', copy);
     const lost = tradeBefore - (old && state.collection.includes(old) ? old.trade || 0 : 0);
     if (lost > 0) {
-      const now = state.collection.find((x) => x.cardId === cardId && !!x.foil === !!foil);
-      setTrade(cardId, foil, (now?.trade || 0) + lost);
+      const now = collectionEntry(cardId, foil, copy);
+      setTrade(cardId, foil, (now?.trade || 0) + lost, copy);
     }
     return true;
   };
@@ -1202,14 +1254,71 @@ function renderSearchResults() {
   if (!shown.length && searchCards.length) res.innerHTML = '<p class="empty">None of these results are in your collection.</p>';
 }
 
-/** The "For trade" block in a card popup: one row per owned finish of this exact printing. Empty when you own none. */
+/** This printing's copies in the collection, in a steady order: normal before foil, then by condition and language. */
+function copiesOf(cardId) {
+  const rank = (e) => CONDITIONS.findIndex(([k]) => k === condOf(e)) * 100 + LANGS.findIndex(([k]) => k === langOf(e));
+  return state.collection.filter((x) => x.cardId === cardId).sort((a, b) => (Number(!!a.foil) - Number(!!b.foil)) || rank(a) - rank(b));
+}
+// short: just the code (NM, LP…), for the narrow Your copies rows
+const condOptions = (sel, short = false) => CONDITIONS.map(([k, label]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${short ? k : `${k} — ${label}`}</option>`).join('');
+const langOptions = (sel) => LANGS.map(([k, label]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${label}</option>`).join('');
+/** The "Your copies" block in a card popup: one row per owned copy kind of this exact printing (finish,
+    condition, language), each with its condition and language and how many are for trade. Empty when you
+    own none. Rows are numbered (data-i) into copiesOf(c.id) as drawn. */
 function tradeHtml(c) {
-  const rows = [false, true].map((foil) => state.collection.find((x) => x.cardId === c.id && !!x.foil === foil)).filter(Boolean);
+  const rows = copiesOf(c.id);
   if (!rows.length) return '';
-  return `<div class="trade-block"><h3>For trade</h3>${rows.map((e) => `<div class="trade-row">
-    <span>${e.foil ? 'Foil' : 'Normal'}</span><span class="muted">own ${Number(e.qty) || 0}</span>
-    <div class="qty"><button data-trade="-1" data-foil="${e.foil ? 1 : 0}">−</button><b>${Number(e.trade) || 0}</b><button data-trade="1" data-foil="${e.foil ? 1 : 0}">+</button></div>
+  return `<div class="trade-block" id="copiesBlock"><h3>Your copies</h3>${rows.map((e, i) => `<div class="trade-row copy-row">
+    <div class="copy-head"><span>${e.foil ? 'Foil' : 'Normal'}</span><span class="muted">own ${Number(e.qty) || 0}</span></div>
+    <div class="copy-kind">
+      <select data-copy-cond data-i="${i}" aria-label="Condition">${condOptions(condOf(e), true)}</select>
+      <select data-copy-lang data-i="${i}" aria-label="Language">${langOptions(langOf(e))}</select>
+    </div>
+    <div class="copy-trade"><span class="muted">For trade</span>
+      <div class="qty"><button data-trade="-1" data-i="${i}">−</button><b>${Number(e.trade) || 0}</b><button data-trade="1" data-i="${i}">+</button></div></div>
   </div>`).join('')}</div>`;
+}
+/** Change one collection copy's condition and/or language. When you already own a copy of that kind, the two
+    become one entry (quantities add up, trade counts too, never more than owned). Recent scans that added this
+    copy follow it, so Undo and Review still find it. */
+function setCopyKind(e, cond, lang) {
+  if (!state.collection.includes(e)) return;
+  const kind = { cond: condOf({ cond }), lang: langOf({ lang }) };
+  const was = { cond: condOf(e), lang: langOf(e) };
+  if (was.cond === kind.cond && was.lang === kind.lang) return;
+  const other = collectionEntry(e.cardId, e.foil, kind);
+  if (other && other !== e) {
+    other.qty += e.qty;
+    const t = (other.trade || 0) + (e.trade || 0);
+    if (t > 0) other.trade = Math.min(t, other.qty);
+    state.collection.splice(state.collection.indexOf(e), 1);
+  } else Object.assign(e, kind);
+  state.recent.forEach((r) => {
+    if (r.cardId === e.cardId && !!r.foil === !!e.foil && r.cond && condOf(r) === was.cond && langOf(r) === was.lang) Object.assign(r, kind);
+  });
+  save(); renderAll();
+}
+/** Wire the "Your copies" block of the card popup for card c (and redraw it in place after a change). */
+function wireCopies(c) {
+  const rows = copiesOf(c.id);
+  const redraw = () => {
+    const block = $('#copiesBlock');
+    if (block) { block.outerHTML = tradeHtml(c) || '<div id="copiesBlock"></div>'; wireCopies(c); }
+  };
+  $$('#copiesBlock [data-trade]').forEach((b) => (b.onclick = () => {
+    const e = rows[Number(b.dataset.i)];
+    if (!e || !state.collection.includes(e)) return;
+    setTrade(c.id, e.foil, (e.trade || 0) + Number(b.dataset.trade), e);
+    b.parentElement.querySelector('b').textContent = e.trade || 0;
+    renderAll();
+  }));
+  $$('#copiesBlock [data-copy-cond], #copiesBlock [data-copy-lang]').forEach((s) => (s.onchange = () => {
+    const e = rows[Number(s.dataset.i)];
+    if (!e) return;
+    const row = s.closest('.copy-row');
+    setCopyKind(e, row.querySelector('[data-copy-cond]').value, row.querySelector('[data-copy-lang]').value);
+    redraw();
+  }));
 }
 
 // ---------------------------------------------------------------- card detail
@@ -1245,33 +1354,36 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = /** @ty
       <label class="field full"><span>Add to</span><select id="addDest">${destOptions(dest0, { includeNone: false })}</select></label>
       <label class="field"><span>Quantity</span><input type="number" id="addQty" value="1" min="1" inputmode="numeric"></label>
       <label class="field"><span>Board</span><select id="addBoard"><option value="main">Main</option><option value="side">Sideboard</option><option value="commander">Commander</option><option value="maybe">Maybe</option></select></label>
+      <label class="field copy-field"><span>Condition</span><select id="addCond">${condOptions(newCopy().cond)}</select></label>
+      <label class="field copy-field"><span>Language</span><select id="addLang">${langOptions(newCopy().lang)}</select></label>
       <label class="toggle full"><input type="checkbox" id="addFoil" ${(foilOn() && hasFoil) || !hasNon ? 'checked' : ''} ${!hasFoil || !hasNon ? 'disabled' : ''}> Foil</label>
     </div>
     <button class="btn primary big" style="width:100%" id="addBtn">Add</button>
     ${oracle.trim() ? `<p class="oracle">${esc(oracle)}</p>` : ''}
     <p class="center"><a class="muted" href="${esc(c.uri)}" target="_blank" rel="noopener">View on Scryfall ↗</a></p>`);
   const boardSel = $('#addBoard'), destSel = $('#addDest');
-  const syncBoard = () => (boardSel.disabled = destSel.value === 'collection');
+  // board is for decks; condition and language are for collection copies (the collection itself, or a deck
+  // when "also add to my collection" is on)
+  const syncBoard = () => {
+    boardSel.disabled = destSel.value === 'collection';
+    const coll = destSel.value === 'collection' || alsoToCollection(destSel.value);
+    $$('.copy-field').forEach((f) => f.classList.toggle('hidden', !coll));
+  };
   syncBoard();
   destSel.onchange = () => handleNewDeckOption(destSel, (id) => { destSel.innerHTML = destOptions(id || 'collection', { includeNone: false }); syncBoard(); });
   $('#addBtn').onclick = () => {
     if (!$('#printSel').value) return toast('Pick a printing from the list first');
     const id = $('#printSel').value, qty = Math.max(1, parseInt($('#addQty').value) || 1);
     const foil = $('#addFoil').checked, dest = destSel.value;
-    addTo(dest, id, foil, qty, boardSel.value);
+    const copy = { cond: $('#addCond').value, lang: $('#addLang').value };
+    addTo(dest, id, foil, qty, boardSel.value, copy);
     const also = alsoToCollection(dest);
-    if (also) addTo('collection', id, foil, qty);
+    if (also) addTo('collection', id, foil, qty, 'main', copy);
     hideModal(); toast(`Added ${qty}× ${state.cards[id].name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     renderAll(); afterAdd && afterAdd();
   };
-  // For-trade steppers: setTrade, then update the number in place (the popup stays open) and re-render behind it
-  $$('[data-trade]').forEach((b) => (b.onclick = () => {
-    const foil = b.dataset.foil === '1', e = state.collection.find((x) => x.cardId === c.id && !!x.foil === foil);
-    if (!e) return;
-    setTrade(c.id, foil, (e.trade || 0) + Number(b.dataset.trade));
-    b.parentElement.querySelector('b').textContent = e.trade || 0;
-    renderAll();
-  }));
+  // Your copies: condition / language selects and for-trade steppers, updated in place (the popup stays open)
+  wireCopies(c);
   // picking a printing reopens the popup on it; the filter text carries over so you can compare the next one
   await wirePrintingPicker(c, my, {
     initialFilter: printFilter,
@@ -1393,7 +1505,7 @@ function changeStat(change) {
 /** The Filters panel's choices, per session only — never saved, reset on reload. Changing the
     collection (scan, add, remove, import, restore) re-renders through renderAll, which re-applies
     them unchanged; filters only read, they never touch saved data. */
-const collFilters = { colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' };
+const collFilters = { colors: [], type: '', rarity: '', set: '', finish: '', cond: '', lang: '', min: '', max: '' };
 const COLL_COLORS = [['W', 'W'], ['U', 'U'], ['B', 'B'], ['R', 'R'], ['G', 'G'], ['C', 'Colorless'], ['M', 'Multi']];
 const COLL_TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land', 'Battle'];
 const COLL_RARITIES = [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['mythic', 'Mythic'], ['other', 'Other']];
@@ -1430,6 +1542,8 @@ function matchesCollFilters(entry, card, f = collFilters) {
   }
   if (f.set && card.set !== f.set) return false;
   if (f.finish && (f.finish === 'foil') !== !!entry.foil) return false;
+  if (f.cond && condOf(entry) !== f.cond) return false; // release 19: a copy's condition and language
+  if (f.lang && langOf(entry) !== f.lang) return false;
   const price = unitPrice(card, entry.foil);
   const min = priceBound(f.min), max = priceBound(f.max);
   if ((min !== null || max !== null) && !price) return false; // no price: it can't be placed in a range
@@ -1447,8 +1561,8 @@ function priceBound(v) {
 }
 /** How many of the seven filters are set (the color chips count as one) — the Filters label. */
 function activeFilterCount(f = collFilters) {
-  return (f.colors.length ? 1 : 0) + ['type', 'rarity', 'set', 'finish', 'min', 'max']
-    .filter((k) => String(f[k]).trim() !== '').length;
+  return (f.colors.length ? 1 : 0) + ['type', 'rarity', 'set', 'finish', 'cond', 'lang', 'min', 'max']
+    .filter((k) => String(f[k] ?? '').trim() !== '').length; // a missing key is no filter
 }
 /** The Filters button: the active count rides in the label, the panel state in aria-expanded. */
 function updateCollFiltersBtn() {
@@ -1482,6 +1596,8 @@ function renderCollFilters() {
       <label class="field"><span>Rarity</span><select id="fRarity"><option value="">Any rarity</option>${COLL_RARITIES.map(([k, label]) => `<option value="${k}"${sel(f.rarity === k)}>${label}</option>`).join('')}</select></label>
       <label class="field"><span>Set</span><select id="fSet">${collSetOptions()}</select></label>
       <label class="field"><span>Finish</span><select id="fFinish">${COLL_FINISHES.map(([k, label]) => `<option value="${k}"${sel(f.finish === k)}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>Condition</span><select id="fCond"><option value="">Any condition</option>${CONDITIONS.map(([k, label]) => `<option value="${k}"${sel(f.cond === k)}>${k} — ${label}</option>`).join('')}</select></label>
+      <label class="field"><span>Language</span><select id="fLang"><option value="">Any language</option>${LANGS.map(([k, label]) => `<option value="${k}"${sel(f.lang === k)}>${label}</option>`).join('')}</select></label>
       <label class="field"><span>Price</span><div class="row gap"><input type="text" class="grow" id="fMin" inputmode="decimal" placeholder="Min $" value="${esc(f.min)}"><input type="text" class="grow" id="fMax" inputmode="decimal" placeholder="Max $" value="${esc(f.max)}"></div></label>
       <button type="button" class="btn small ghost" id="fClear">Clear filters</button>
     </div>`;
@@ -1492,13 +1608,13 @@ function renderCollFilters() {
     b.setAttribute?.('aria-pressed', b.ariaPressed = pressed ? 'true' : 'false');
     renderCollection(); updateCollFiltersBtn();
   }));
-  for (const [id, key] of [['#fType', 'type'], ['#fRarity', 'rarity'], ['#fSet', 'set'], ['#fFinish', 'finish']]) {
+  for (const [id, key] of [['#fType', 'type'], ['#fRarity', 'rarity'], ['#fSet', 'set'], ['#fFinish', 'finish'], ['#fCond', 'cond'], ['#fLang', 'lang']]) {
     $(id).onchange = (e) => { collFilters[key] = e.target.value; renderCollection(); updateCollFiltersBtn(); };
   }
   $('#fMin').oninput = (e) => { collFilters.min = e.target.value; renderCollection(); updateCollFiltersBtn(); };
   $('#fMax').oninput = (e) => { collFilters.max = e.target.value; renderCollection(); updateCollFiltersBtn(); };
   $('#fClear').onclick = () => {
-    Object.assign(collFilters, { colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' });
+    Object.assign(collFilters, { colors: [], type: '', rarity: '', set: '', finish: '', cond: '', lang: '', min: '', max: '' });
     renderCollFilters(); renderCollection(); updateCollFiltersBtn();
   };
 }
@@ -1542,10 +1658,14 @@ function renderCollection() {
     const c = state.cards[e.cardId];
     const uses = c ? deckUses(c.oracle_id, ctx) : [];
     // the shared badge goes after the trade badge, on the same name line; its title lists the decks
-    let extra = e.trade > 0 ? ` <span class="badge trade" title="${e.trade} for trade">⇄ ${e.trade}</span>` : ''; // short, to fit at 375px
+    // condition and language badges only when they aren't the usual Near Mint / English, to keep rows short
+    let extra = condOf(e) !== 'NM' ? ` <span class="badge cond" title="${esc(CONDITIONS.find(([k]) => k === condOf(e))[1])}">${condOf(e)}</span>` : '';
+    if (langOf(e) !== 'en') extra += ` <span class="badge lang" title="${esc(LANGS.find(([k]) => k === langOf(e))[1])}">${langOf(e).toUpperCase()}</span>`;
+    extra += e.trade > 0 ? ` <span class="badge trade" title="${e.trade} for trade">⇄ ${e.trade}</span>` : ''; // short, to fit at 375px
     if (uses.length && !isBasicLand(c.type)) extra += ` <span class="badge shared${sharedShortage(c.oracle_id, ctx).short > 0 ? ' short' : ''}" title="${esc(uses.map((u) => u.deck.name).join(', '))}">in ${uses.length} deck${uses.length === 1 ? '' : 's'}</span>`;
     // a badge by the name (like FOIL): the grey set line is truncated on phones and would hide it
-    return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" `);
+    // data-cond / data-lang: the row's +/− change this copy, not another condition's
+    return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" data-cond="${condOf(e)}" data-lang="${langOf(e)}" `);
   }).join('')
     : `<li class="empty">${tradeOnly && !state.collection.some((e) => e.trade > 0) ? 'Nothing marked for trade yet. Open a card you own and set how many to trade.'
       : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`);
@@ -1764,11 +1884,43 @@ function editDeck(d) {
 
 // ---------------------------------------------------------------- export / import
 function csvCell(v) { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+// condition and language in other apps' words, both ways (release 19)
+const condName = (e) => CONDITIONS.find(([k]) => k === condOf(e))[1];
+const langName = (e) => LANGS.find(([k]) => k === langOf(e))[1];
+const ARCHIDEKT_COND = { NM: 'NM', LP: 'LP', MP: 'MP', HP: 'HP', DMG: 'D' };
+// ManaBox grades like Cardmarket: excellent ≈ lightly played, good ≈ moderately played, played ≈ heavily played
+const MANABOX_COND = { NM: 'near_mint', LP: 'excellent', MP: 'good', HP: 'played', DMG: 'poor' };
+/** A condition cell from any app ("Near Mint", "NM", "near_mint", "Lightly Played", "excellent", "D", …) as
+    NM / LP / MP / HP / DMG, or '' when it's blank or unknown (the copy is then Near Mint). */
+function condFromText(v) {
+  const t = String(v || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (/^(nm|m|mt|mint|near mint)$/.test(t)) return 'NM';
+  if (/^(lp|sp|ex|excellent|lightly played|light played|slightly played)$/.test(t)) return 'LP';
+  if (/^(mp|gd|good|moderately played)$/.test(t)) return 'MP';
+  if (/^(hp|pl|played|heavily played)$/.test(t)) return 'HP';
+  if (/^(d|dmg|po|poor|damaged)$/.test(t)) return 'DMG';
+  return '';
+}
+/** A language cell ("English", "EN", "ja", "Japanese", "Chinese Simplified", "zh_CN", …) as one of LANGS'
+    codes, or '' when it's blank or unknown (the copy is then English). */
+function langFromText(v) {
+  const t = String(v || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/[()]/g, '').replace(/\s+/g, ' ');
+  if (!t) return '';
+  const codes = { en: 'en', es: 'es', sp: 'es', fr: 'fr', de: 'de', it: 'it', pt: 'pt', ja: 'ja', jp: 'ja', ko: 'ko', kr: 'ko', ru: 'ru',
+    zhs: 'zhs', 'zh cn': 'zhs', 'zh hans': 'zhs', cs: 'zhs', zht: 'zht', 'zh tw': 'zht', 'zh hant': 'zht', ct: 'zht' };
+  if (codes[t]) return codes[t];
+  if (/^chinese.*simpl/.test(t)) return 'zhs';
+  if (/^chinese.*trad/.test(t)) return 'zht';
+  const named = LANGS.find(([, n]) => n.toLowerCase() === t);
+  return named ? named[0] : '';
+}
 function toCsv(entries) {
-  const head = ['Count', 'Name', 'Edition', 'Set Code', 'Collector Number', 'Foil', 'Board', 'Rarity', 'Type', 'Price (USD)', 'Total (USD)', 'Scryfall ID'];
+  const head = ['Count', 'Name', 'Edition', 'Set Code', 'Collector Number', 'Foil', 'Board', 'Rarity', 'Type', 'Price (USD)', 'Total (USD)', 'Scryfall ID', 'Condition', 'Language'];
   const rows = entries.filter((e) => state.cards[e.cardId]).map((e) => {
     const c = state.cards[e.cardId], u = unitPrice(c, e.foil), q = e.qty ?? 1;
-    return [q, c.name, c.set_name, c.set.toUpperCase(), c.cn, e.foil ? 'foil' : '', e.board || '', c.rarity, c.type, u.toFixed(2), (u * q).toFixed(2), c.id];
+    // a collection copy's condition and language; deck cards have neither (blank)
+    const copy = e.cond || e.lang ? [condOf(e), langName(e)] : ['', ''];
+    return [q, c.name, c.set_name, c.set.toUpperCase(), c.cn, e.foil ? 'foil' : '', e.board || '', c.rarity, c.type, u.toFixed(2), (u * q).toFixed(2), c.id, ...copy];
   });
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
@@ -1797,9 +1949,10 @@ function exportText(format, entries, { boards } = /** @type {{ boards?: boolean 
     manabox: ['Name', 'Set code', 'Set name', 'Collector number', 'Foil', 'Rarity', 'Quantity', 'ManaBox ID', 'Scryfall ID', 'Purchase price', 'Misprint', 'Altered', 'Condition', 'Language', 'Purchase price currency'],
   }[format];
   const row = { // one entry → the format's cells; exact printing: set code + collector number (+ Scryfall ID)
-    moxfield: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, e.trade || 0, c.name, c.set, 'Near Mint', 'English', e.foil ? 'foil' : '', '', '', c.cn, 'False', 'False', '']; },
-    archidekt: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, c.name, e.foil ? 'Foil' : 'Normal', 'NM', 'EN', c.set_name, c.set, c.id, c.cn, { commander: 'Commander', side: 'Sideboard', maybe: 'Maybeboard' }[e.board] || '']; },
-    manabox: (e) => { const c = state.cards[e.cardId]; return [c.name, c.set, c.set_name, c.cn, e.foil ? 'foil' : 'normal', c.rarity, e.qty ?? 1, '', c.id, '', 'false', 'false', 'near_mint', 'en', '']; },
+    // condition and language come from the copy (deck cards have none: Near Mint, English)
+    moxfield: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, e.trade || 0, c.name, c.set, condName(e), langName(e), e.foil ? 'foil' : '', '', '', c.cn, 'False', 'False', '']; },
+    archidekt: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, c.name, e.foil ? 'Foil' : 'Normal', ARCHIDEKT_COND[condOf(e)], langOf(e).toUpperCase(), c.set_name, c.set, c.id, c.cn, { commander: 'Commander', side: 'Sideboard', maybe: 'Maybeboard' }[e.board] || '']; },
+    manabox: (e) => { const c = state.cards[e.cardId]; return [c.name, c.set, c.set_name, c.cn, e.foil ? 'foil' : 'normal', c.rarity, e.qty ?? 1, '', c.id, '', 'false', 'false', MANABOX_COND[condOf(e)], langOf(e), '']; },
   }[format];
   return [head, ...rows.map(row)].map((r) => r.map(cell).join(',')).join('\r\n');
 }
@@ -1949,6 +2102,11 @@ function parseList(text) {
       if (SCRYFALL_ID.test(idCell)) item.id = idCell;
       if (!set && (setNameCell || codeCell)) item.setName = setNameCell || codeCell; // resolved to a code on import
       if (Number.isInteger(tradeCell) && tradeCell > 0) item.trade = tradeCell;
+      // condition and language (collection imports keep them; anything unknown stays Near Mint / English)
+      // (only when it isn't the default: an item with neither is Near Mint, English)
+      const cond = condFromText(get(['condition'])), lang = langFromText(get(['language', 'lang']));
+      if (cond && cond !== 'NM') item.cond = cond;
+      if (lang && lang !== 'en') item.lang = lang;
       out.push(item);
       return;
     }
@@ -2032,13 +2190,15 @@ async function importList(text, dest, report) {
   } catch (e) { report('Error: ' + e.message + ' — nothing was imported, try again.'); return; }
   let done = 0;
   plan.forEach(({ id, it }) => {
-    addTo(dest, id, it.foil, it.qty, boardOf(it));
+    // a row's condition and language (a file that has none means Near Mint, English — not Settings' default)
+    const copy = { cond: it.cond || 'NM', lang: it.lang || 'en' };
+    addTo(dest, id, it.foil, it.qty, boardOf(it), copy);
     done += it.qty;
     // trade binder counts come along (collection only): never more than the entry's own qty, so setTrade clamps
     if (dest === 'collection' && it.trade) {
-      const e = state.collection.find((x) => x.cardId === id && !!x.foil === !!it.foil);
+      const e = collectionEntry(id, it.foil, copy);
       // a row marks at most its own copies for trade, never copies the collection already held
-      if (e) setTrade(id, it.foil, (e.trade || 0) + Math.min(it.trade, it.qty));
+      if (e) setTrade(id, it.foil, (e.trade || 0) + Math.min(it.trade, it.qty), copy);
     }
   });
   renderAll();
@@ -2069,6 +2229,12 @@ function openSettings() {
     <label class="toggle"><input type="checkbox" id="setSound" ${state.settings.sound ? 'checked' : ''}> Beep when a card is recognized</label>
     <label class="toggle"><input type="checkbox" id="setAlsoColl" ${state.settings.alsoCollection ? 'checked' : ''}> When adding to a deck, also add to my collection</label>
     <p class="muted">Scans, Add in a card's popup, and “Add all to…” then put the same copies in your collection too (Undo on a scan takes it out of both). Importing a deck list never does.</p>
+    <h3>New copies</h3>
+    <div class="form-grid">
+      <label class="field"><span>Condition</span><select id="setCond">${condOptions(newCopy().cond)}</select></label>
+      <label class="field"><span>Language</span><select id="setLang">${langOptions(newCopy().lang)}</select></label>
+    </div>
+    <p class="muted">What scanned and added cards go into your collection as. Change one copy in its card popup (Your copies).</p>
     <label class="toggle"><input type="checkbox" id="setOldCards" ${state.settings.oldCards ? 'checked' : ''}> Scanning old cards (1993–2003)</label>
     <p class="muted">Auto-scan then also tries the old-card name reading on every frame. It's slower, so leave it off for newer cards. The shutter and Photo buttons always try it.</p>
     <p class="muted">“Exact printing” on the Scan tab also reads the set code / collector number at the bottom of newer cards (2015+) so the right version and price are picked. Turn it off for faster scanning.</p>
@@ -2090,6 +2256,8 @@ function openSettings() {
   $('#setSound').onchange = (e) => { state.settings.sound = e.target.checked; save(); };
   $('#setOldCards').onchange = (e) => { state.settings.oldCards = e.target.checked; save(); };
   $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
+  $('#setCond').onchange = (e) => { state.settings.cond = condOf({ cond: e.target.value }); save(); };
+  $('#setLang').onchange = (e) => { state.settings.lang = langOf({ lang: e.target.value }); save(); };
   $('#bkExport').onclick = async () => {
     const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -2101,8 +2269,13 @@ function openSettings() {
       const data = JSON.parse(await f.text());
       if (data.app !== 'mtgscan') throw new Error('Not an MTG Scanner backup');
       validateBackup(data);
+      // a backup from a newer app can't be read safely by this one; an older one is upgraded like saved data
+      if ((Number(data.schema) || 1) > SCHEMA) throw new Error('This backup is from a newer version of the app — update first');
       if (!confirm('Replace everything on this phone with this backup?')) return;
-      const { app, v, at, ...rest } = data; state = Object.assign(defaultState(), rest, { schema: SCHEMA }); saveBlocked = null; save(); hideModal(); renderAll(); toast('Backup restored');
+      const { app, v, at, ...rest } = migrate(data);
+      state = Object.assign(defaultState(), rest);
+      state.settings = Object.assign(defaultState().settings, state.settings);
+      saveBlocked = null; save(); hideModal(); renderAll(); toast('Backup restored');
     } catch (err) { toast('Restore failed: ' + err.message); }
   };
   $('#exAll').onclick = () => {
@@ -2130,6 +2303,8 @@ function validateBackup(d) {
     entry(e, true);
     // trade (trade binder) is optional, but when present it must be a whole number from 0 to qty
     if ('trade' in e && !(Number.isInteger(e.trade) && e.trade >= 0 && e.trade <= e.qty)) bad('trade count');
+    // condition and language (release 19) are optional short codes; anything unknown reads as NM / English
+    for (const k of ['cond', 'lang']) if (k in e && !(typeof e[k] === 'string' && e[k].length <= 8)) bad(k === 'cond' ? 'condition' : 'language');
   });
   d.recent.forEach((e) => entry(e, false));
   d.decks.forEach((dk) => {
@@ -2165,7 +2340,8 @@ document.addEventListener('click', (e) => {
   if (q) {
     const li = q.closest('li'), id = li.dataset.id, foil = li.dataset.foil === '1', delta = +q.dataset.q;
     const inDeck = q.closest('#deckDetail'); const dest = inDeck ? openDeckId : 'collection';
-    if (delta > 0) addTo(dest, id, foil, 1, li.dataset.board || 'main'); else removeFrom(dest, id, foil, 1, li.dataset.board || 'main');
+    const copy = !inDeck && li.dataset.cond ? { cond: li.dataset.cond, lang: li.dataset.lang } : null; // a collection row's copy
+    if (delta > 0) addTo(dest, id, foil, 1, li.dataset.board || 'main', copy); else removeFrom(dest, id, foil, 1, li.dataset.board || 'main', copy);
     renderAll(); return;
   }
   const o = /** @type {HTMLElement} */ (e.target).closest('[data-open]');
@@ -2253,7 +2429,7 @@ function init() {
   $('#collCsvBtn').onclick = () => openExport('Collection', state.collection);
   $('#collImportBtn').onclick = () => importDialog('collection');
   $('#tradeCopy').onclick = () => copyText(tradeText(), 'Trade list copied');
-  $('#tradeCsv').onclick = () => downloadCsv('mtg-trade-binder', tradeEntries().map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade })));
+  $('#tradeCsv').onclick = () => downloadCsv('mtg-trade-binder', tradeEntries().map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade, cond: condOf(e), lang: langOf(e) })));
   $('#newDeckBtn').onclick = () => { const n = prompt('Deck name?'); if (n && n.trim()) { const d = createDeck(n.trim()); openDeckId = d.id; renderDecks(); } };
   $('#sharedBtn').onclick = openSharedCards; // the Shared cards modal, next to New deck
 
