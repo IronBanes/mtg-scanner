@@ -32,6 +32,17 @@ button, input, select { font: inherit; color: inherit; }
 }
 .topbar h1 { font-size: 20px; margin: 0; }
 main { padding: 12px 16px; max-width: 720px; margin: 0 auto; }
+/* the backup reminder: at the top of the content under the top bar, full width, compact; it scrolls
+   away with the page (not fixed) and never covers the tab bar or a toast */
+.backup-banner {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 12px;
+}
+.backup-banner p { margin: 0; font-size: 14px; }
+.backup-banner .muted { margin-top: 2px; }
+/* one row of two phone-tap buttons (at least 40px targets), wrapping on a narrow screen */
+.backup-banner .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.backup-banner .actions .btn { flex: 1 1 130px; min-height: 40px; }
 .view { display: none; }
 .view.active { display: block; }
 

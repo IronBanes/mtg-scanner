@@ -96,7 +96,9 @@ const defaultState = () => ({
   // cond/lang: the collection copy the scan added (when it went to the collection)
   recent: [],
   // cond/lang: what new collection copies are (Settings)
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' },
+  // backupAt/backupSig/backupSnooze (release 21): when the last backup was saved, a fingerprint of
+  // the data it holds, and don't remind before this time — additive keys, so no SCHEMA bump
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -2407,6 +2409,8 @@ async function importList(text, dest, report) {
       if (e) setTrade(id, it.foil, (e.trade || 0) + Math.min(it.trade, it.qty), copy);
     }
   });
+  // one import that added 20+ cards is a big change: the backup reminder can show right away, this session
+  if (done >= 20) bigChange = true;
   renderAll();
   const note = namedOnly ? ` ${namedOnly} matched by name only — check their printings.` : '';
   report(`${label} ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}${note}`);
@@ -2429,6 +2433,73 @@ async function doRefresh(ids) {
 function safetyKeys() {
   try { return Object.keys(localStorage).filter((k) => k.startsWith(BACKUP_PREFIX)).sort(); } catch { return []; }
 }
+
+// ---- the backup reminder (release 21): the data lives only on this phone, so offer a one-tap backup
+/** A short fingerprint of what a backup protects: the collection and the decks. Not the card cache
+    (re-fetchable), not settings, not recent scans — so "nothing changed" means exactly that. */
+function dataSig() {
+  const s = JSON.stringify({ c: state.collection, d: state.decks });
+  let h = 5381; // djb2
+  for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/** How many copies there are to protect: the collection plus every deck. */
+function cardCount() {
+  return [...state.collection, ...state.decks.flatMap((d) => d.cards)].reduce((n, e) => n + (Number(e.qty) || 0), 0);
+}
+let bigChange = false; // a 20+ card import this session: the reminder may show right away (not saved)
+/** True when a backup is worth offering: something to protect, changed since the last one, not
+    snoozed, saving works — and never backed up, 14+ days since, or a big change since. */
+function backupDue(now = Date.now()) {
+  const s = state.settings;
+  if (saveBlocked || cardCount() < 10 || now < s.backupSnooze || dataSig() === s.backupSig) return false;
+  return !s.backupAt || now - s.backupAt >= 14 * 864e5 || bigChange;
+}
+/** How the banner and Settings word how long ago the last backup was. */
+function lastBackupText(now = Date.now()) {
+  const at = Number(state.settings.backupAt) || 0;
+  if (!at) return 'Last backup: never';
+  const days = Math.floor((now - at) / 864e5);
+  return 'Last backup: ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
+}
+/** Share the backup file (a phone's share sheet) or download it. True when the file went out,
+    false when the user cancelled the share sheet. Same file name and content as ever. */
+async function exportBackup() {
+  const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  return true;
+}
+/** A backup went out just now: remember when and what it holds, clear the snooze and any big-change
+    flag, save, refresh the Settings line, and hide the reminder. */
+function recordBackup(now = Date.now()) {
+  state.settings.backupAt = now;
+  state.settings.backupSig = dataSig();
+  state.settings.backupSnooze = 0;
+  bigChange = false;
+  save();
+  const line = $('#lastBackup');
+  if (line) line.textContent = lastBackupText(now);
+  renderBackupBanner(now);
+}
+/** The reminder banner at the top of the content (it scrolls away with the page and covers
+    nothing): filled and shown only while a backup is due. */
+function renderBackupBanner(now = Date.now()) {
+  const b = $('#backupBanner');
+  if (!backupDue(now)) { b.classList.add('hidden'); return; }
+  b.innerHTML = `<p>Your cards live only on this phone.</p>
+    <p class="muted">${esc(lastBackupText(now))}.</p>
+    <div class="actions"><button class="btn small primary" id="backupNow">Back up now</button><button class="btn small ghost" id="backupLater">Later</button></div>`;
+  b.classList.remove('hidden');
+  $('#backupNow').onclick = async () => {
+    if (await exportBackup()) { recordBackup(); toast('Backup saved'); }
+    // a cancelled share sheet keeps the banner: maybe next time
+  };
+  // the snooze counts from this render, so a tap can never set it in the past
+  $('#backupLater').onclick = () => { state.settings.backupSnooze = now + 3 * 864e5; save(); b.classList.add('hidden'); };
+}
 function openSettings() {
   const bytes = (localStorage.getItem(STORE_KEY) || '').length;
   showModal(`<h2>Settings & backup</h2>
@@ -2447,6 +2518,7 @@ function openSettings() {
     <h3>Backup</h3>
     <p class="muted">Your data lives only on this phone (${(bytes / 1024).toFixed(0)} KB). Export a backup now and then — it's one file you can save to iCloud Drive / Files.</p>
     <div class="row gap wrap"><button class="btn" id="bkExport">Export backup</button><label class="btn">Restore backup<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
+    <p class="muted" id="lastBackup">${esc(lastBackupText())}</p>
     ${safetyKeys().length ? `<h3>Safety copies</h3><p class="muted">Saved automatically before data upgrades, or when saved data couldn't be read. Download one, then use Restore backup to load it.</p><div class="row gap wrap">${safetyKeys().map((k) => `<button class="btn small" data-safety="${esc(k)}">${esc(k.slice(BACKUP_PREFIX.length))}</button>`).join('')}</div>` : ''}
     <h3>Export</h3>
     <div class="row gap wrap"><button class="btn" id="exAll">All decks + collection CSV</button></div>
@@ -2464,11 +2536,7 @@ function openSettings() {
   $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#setCond').onchange = (e) => { state.settings.cond = condOf({ cond: e.target.value }); save(); };
   $('#setLang').onchange = (e) => { state.settings.lang = langOf({ lang: e.target.value }); save(); };
-  $('#bkExport').onclick = async () => {
-    const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-  };
+  $('#bkExport').onclick = async () => { if (await exportBackup()) recordBackup(); };
   $('#bkImport').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -2538,6 +2606,7 @@ function renderAll() { renderDestSelect(); renderRecent(); renderCollection(); r
   $('#searchOwned').checked = !!state.settings.searchOwned; // stays in sync after a backup restore
   $('#tradeOnly').checked = !!state.settings.tradeOnly;
   if (searchCards.length) renderSearchResults();
+  renderBackupBanner();
 }
 
 // qty buttons and card opening via delegation
@@ -2579,6 +2648,7 @@ function init() {
   load();
   renderAll();
   warnIfBlocked();
+  renderBackupBanner(); // startup: show the reminder if a backup is due right after load
   $$('.tab').forEach((t) => (t.onclick = () => setView(t.dataset.view)));
   $('#settingsBtn').onclick = openSettings;
   $('#modalClose').onclick = hideModal;

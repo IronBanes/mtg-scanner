@@ -14,7 +14,7 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
@@ -2081,7 +2081,7 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   const data = JSON.parse(a.stored.get(storageKey));
   assert.equal(data.schema, 2);
   assert.ok(!('filters' in data) && !('filters' in data.settings), 'no filter keys are saved');
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
   a.eval('collFilters.colors = []; collFilters.min = ""');
 });
 
@@ -3400,6 +3400,151 @@ test('review (Sonnet): once a set\'s cards load, the header counts against them;
 test('review (Sonnet): two sets with one name: the importer takes the last, as before', async () => {
   const a = app({ route: () => ok({ data: [{ code: 'aaa', name: 'Twin' }, { code: 'bbb', name: 'Twin' }] }) });
   assert.equal(await a.call('setCodeOfName', 'twin'), 'bbb');
+});
+
+// ---------------------------------------------------------------- backup reminder (release 21)
+const DAY = 864e5;
+const NOW = Date.UTC(2026, 10, 30); // a fixed "now": every reminder check takes its time as a parameter
+
+test('backupDue: nothing under 10 cards, due when never backed up, quiet right after', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 9);
+  assert.equal(a.call('backupDue', NOW), false, 'a tiny collection is never nagged');
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  assert.equal(a.call('cardCount'), 10, 'the collection plus decks is what counts');
+  assert.equal(a.call('backupDue', NOW), true, 'never backed up: due right away');
+  a.call('recordBackup', NOW);
+  assert.equal(a.call('backupDue', NOW), false, 'just backed up, nothing changed since');
+  assert.equal(a.call('backupDue', NOW + 20 * DAY), false, 'nothing changed: never nag, however old');
+  assert.equal(a.call('lastBackupText', NOW), 'Last backup: today');
+  assert.equal(a.call('lastBackupText', NOW + DAY), 'Last backup: yesterday');
+  assert.equal(a.call('lastBackupText', NOW + 18 * DAY), 'Last backup: 18 days ago');
+});
+
+test('backupDue: 14 days only when the data changed; a snooze holds until it ends', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.call('recordBackup', NOW);
+  a.call('addTo', 'collection', 'sol-ring', true, 1); // a new copy: the data changed since the backup
+  assert.equal(a.call('backupDue', NOW + 13 * DAY), false, '13 days: not yet');
+  assert.equal(a.call('backupDue', NOW + 14 * DAY), true, '14 days: due');
+  a.state().settings.backupSnooze = NOW + 17 * DAY;
+  assert.equal(a.call('backupDue', NOW + 17 * DAY - 1), false, 'snoozed');
+  assert.equal(a.call('backupDue', NOW + 17 * DAY), true, 'the snooze ends and it is due again');
+  a.eval('saveBlocked = "newer data"');
+  assert.equal(a.call('backupDue', NOW + 17 * DAY), false, 'saving paused: never nag');
+  a.eval('saveBlocked = null');
+  assert.equal(a.call('backupDue', NOW + 17 * DAY), true, 'saving works again');
+});
+
+test('backupDue: a 20+ card import is a big change, due right away; a small one waits for 14 days', async () => {
+  const route = (url, body) => (url.pathname === '/cards/collection' ? ok({ data: body.identifiers.map(() => card()) }) : failure(404));
+  const a = app({ route });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.call('recordBackup', NOW);
+  await a.call('importList', Array(25).fill('1 Sol Ring').join('\n'), 'collection', () => {});
+  assert.equal(a.call('cardCount'), 35);
+  assert.equal(a.call('backupDue', NOW + DAY), true, 'a big import shows the reminder right away, not 14 days later');
+  a.call('recordBackup', NOW + DAY);
+  await a.call('importList', '1 Opt\n2 Opt', 'collection', () => {});
+  assert.equal(a.call('backupDue', NOW + 2 * DAY), false, 'a small import changed the data but is no big change');
+  a.eval('bigChange = true'); // only an import that added 20+ cards sets it
+  assert.equal(a.call('backupDue', NOW + 2 * DAY), true);
+});
+
+test('dataSig: copies and decks matter; the card cache, settings and recent scans do not', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  const sig = a.call('dataSig');
+  assert.match(sig, /^[0-9a-z]+$/, 'a short base-36 fingerprint');
+  a.state().settings.sound = false; // settings
+  assert.equal(a.call('dataSig'), sig);
+  a.state().recent.push({ cardId: 'sol-ring', foil: false, t: 1, dest: 'none' }); // recent scans
+  assert.equal(a.call('dataSig'), sig);
+  a.call('cache', card('fresh', { name: 'Fresh', oracle_id: 'fresh-oracle' })); // the card cache
+  assert.equal(a.call('dataSig'), sig);
+  a.call('addTo', 'collection', 'sol-ring', false, 1); // a copy added
+  assert.notEqual(a.call('dataSig'), sig);
+  const d = a.call('createDeck', 'Deck'); // a deck changed
+  a.call('addTo', d.id, 'opt', false, 1);
+  assert.notEqual(a.call('dataSig'), sig);
+});
+
+test('the backup banner: shown when due, Later snoozes 3 days and hides it', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.call('renderBackupBanner', NOW);
+  const b = a.element('#backupBanner');
+  assert.ok(!b.classList.contains('hidden'), 'never backed up: shown');
+  assert.match(b.innerHTML, /Your cards live only on this phone\./);
+  assert.match(b.innerHTML, /Last backup: never/);
+  a.state().settings.backupAt = NOW - 18 * DAY;
+  a.call('renderBackupBanner', NOW);
+  assert.match(b.innerHTML, /Last backup: 18 days ago/);
+  a.element('#backupLater').onclick();
+  assert.equal(a.state().settings.backupSnooze, NOW + 3 * DAY, 'snoozed 3 days from that render');
+  assert.ok(b.classList.contains('hidden'), 'Later hides the banner');
+  assert.equal(a.call('backupDue', NOW + DAY), false, 'and it stays quiet through the snooze');
+  a.call('recordBackup', NOW); // recording a backup clears the snooze too
+  assert.equal(a.state().settings.backupSnooze, 0);
+});
+
+test('the banner: Back up now records and hides on success, stays on a cancelled share', async () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.eval('exportBackup = async () => true'); // the file was shared (or downloaded)
+  a.call('renderBackupBanner', NOW);
+  const b = a.element('#backupBanner');
+  await a.element('#backupNow').onclick();
+  assert.ok(a.state().settings.backupAt > 0, 'the backup is recorded');
+  assert.equal(a.state().settings.backupSig, a.call('dataSig'), 'of the data it holds');
+  assert.ok(b.classList.contains('hidden'), 'backed up: the banner hides');
+  assert.match(a.element('#toast').innerHTML, /Backup saved/);
+  assert.equal(a.call('backupDue', Date.now()), false, 'and is not due again');
+  a.state().settings.backupAt = 0; a.state().settings.backupSig = ''; // as if never backed up
+  a.eval('exportBackup = async () => false'); // the user cancelled the share sheet
+  a.call('renderBackupBanner', NOW);
+  await a.element('#backupNow').onclick();
+  assert.equal(a.state().settings.backupAt, 0, 'a cancelled share records nothing');
+  assert.ok(!b.classList.contains('hidden'), 'the banner stays');
+});
+
+test('Settings: Export backup records only on success, and the Last backup line follows', async () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.element('#settingsBtn').onclick();
+  assert.match(a.element('#modalBody').innerHTML, /id="lastBackup"/, 'a line under the buttons');
+  assert.match(a.element('#modalBody').innerHTML, /Last backup: never/);
+  a.eval('exportBackup = async () => false');
+  await a.element('#bkExport').onclick();
+  assert.equal(a.state().settings.backupAt, 0, 'a cancelled share records nothing');
+  a.eval('exportBackup = async () => true');
+  await a.element('#bkExport').onclick();
+  assert.ok(a.state().settings.backupAt > 0, 'a successful export is recorded');
+  assert.equal(a.state().settings.backupSig, a.call('dataSig'));
+  assert.equal(a.element('#lastBackup').textContent, 'Last backup: today', 'the line updates when a backup is recorded');
+  assert.equal(a.call('backupDue', Date.now()), false);
+});
+
+test('an old save without the backup keys loads with the defaults; no schema change', () => {
+  const raw = JSON.stringify(saved({ collection: [{ cardId: 'sol-ring', qty: 12, added: 1 }] }));
+  const a = app({ raw });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
+  assert.equal(a.state().schema, 2);
+  assert.equal(a.call('backupDue', NOW), true, 'an existing collection that was never backed up: due once, as intended');
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.flush();
+  const data = JSON.parse(a.stored.get(storageKey));
+  assert.equal(data.schema, 2, 'the new keys are additive: no SCHEMA bump');
+  assert.deepEqual({ backupAt: data.settings.backupAt, backupSig: data.settings.backupSig, backupSnooze: data.settings.backupSnooze }, { backupAt: 0, backupSig: '', backupSnooze: 0 });
 });
 
 test('review (CodeRabbit): the set search asks for rare variations; a failed load keeps the Owned tab working', async () => {
