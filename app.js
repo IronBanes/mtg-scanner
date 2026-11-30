@@ -1575,8 +1575,10 @@ function importDialog(dest) {
 }
 function splitCsv(l) { // one CSV line: "" inside quotes is a literal quote ("Set ""One""" -> Set "One")
   const r = []; let cur = '', q = false;
-  for (const ch of l) {
-    if (ch === '"') q = !q;
+  for (let i = 0; i < l.length; i++) {
+    const ch = l[i];
+    if (ch === '"' && q && l[i + 1] === '"') { cur += '"'; i++; } // "" inside quotes: a literal quote
+    else if (ch === '"') q = !q;
     else if (ch === ',' && !q) { r.push(cur); cur = ''; }
     else cur += ch;
   }
@@ -1630,7 +1632,8 @@ function parseList(text) {
       let nameI = -1; // the card's name: a "card number" column is never the name
       for (const k of ['name', 'card name', 'card']) { const j = colAt(csvCols, k); if (j >= 0 && !/^card number/.test(csvCols[j])) { nameI = j; break; } }
       const name = nameI >= 0 ? (c[nameI] || '') : '';
-      const set = String(get(['set code', 'edition code']) || get(['set', 'edition']) || '').toLowerCase();
+      // Deckbox's Edition is always a set name ("Mirage" would pass for a code), so it never gives a set
+      const set = String(get(['set code', 'edition code']) || (format === 'Deckbox' ? '' : get(['set', 'edition'])) || '').toLowerCase();
       const cn = get(['collector number', 'collector', 'card number']);
       const foilCell = get(['foil', 'finish', 'printing']).toLowerCase();
       const idCell = get(['scryfall id', 'scryfall_id']);
@@ -1639,8 +1642,9 @@ function parseList(text) {
       const item = {
         qty, name,
         set: SET_CODE.test(set) ? set : '',
-        cn: String(cn || '').toLowerCase(),
-        foil: /^(foil|etched|yes|true)$/.test(foilCell),
+        cn: String(cn || ''),
+        // "foil", "etched", "Etched Foil", "yes", "true" — but not "nonfoil" / "non-foil"
+        foil: !/^non-?foil$/.test(foilCell) && /foil|etched|^(yes|true)$/.test(foilCell),
         board: boardOfCell(get(['board', 'category', 'section']), board),
       };
       if (SCRYFALL_ID.test(idCell)) item.id = idCell;
@@ -1658,9 +1662,8 @@ function parseList(text) {
     if (/^SB:/i.test(l)) item.board = 'side';
     out.push(item);
   });
-  out.format = format || 'text';
   const items = out.filter((x) => x.name);
-  items.format = out.format;
+  items.format = format || 'text'; // which app's export this was (the import report names it)
   return items;
 }
 /** How to look one parsed row up on Scryfall: the exact printing when the row carries it. */
@@ -1716,7 +1719,8 @@ async function importList(text, dest, report) {
   renderAll();
   const note = namedOnly ? ` ${namedOnly} matched by name only — check their printings.` : '';
   report(`${label} ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}${note}`);
-  if (!failed.length) { hideModal(); toast(`Imported ${done} cards into ${destLabel(dest)}`); }
+  // the dialog stays open while its report has something to check (names not found, printings matched by name only)
+  if (!failed.length && !namedOnly) { hideModal(); toast(`Imported ${done} cards into ${destLabel(dest)}`); }
 }
 
 async function doRefresh(ids) {

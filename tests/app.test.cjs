@@ -267,6 +267,15 @@ test('parseList reads Deckbox CSV: full set name Edition gives no set; card numb
   assert.deepEqual(json(text), [{ qty: 1, name: 'Sol Ring', set: 'c21', cn: '263', foil: true, board: 'main' }]);
 });
 
+test('review: quotes inside a quoted cell, a code-like Deckbox set name, and "Etched Foil" finishes', () => {
+  const a = app();
+  assert.deepEqual(json(a.call('splitCsv', '1,"""Ach! Hans, Run!""",unf')), ['1', '"Ach! Hans, Run!"', 'unf']);
+  const deckbox = 'Count,Tradelist Count,Name,Edition,Card Number,Foil\r\n1,0,Ornithopter,Mirage,1,\r\n';
+  assert.equal(json(a.call('parseList', deckbox))[0].set, '', 'a set name that looks like a code is still a name');
+  const fin = (f) => json(a.call('parseList', `Quantity,Name,Finish\r\n1,Opt,${f}`))[0].foil;
+  assert.deepEqual(['Etched Foil', 'FOIL', 'Normal', 'nonfoil', 'Non-Foil', ''].map(fin), [true, true, false, false, false, false]);
+});
+
 test('importList sends the exact printing for rows that carry one and falls back by name', async () => {
   const reports = [];
   const a = app({ route: (url, body) => {
@@ -287,6 +296,7 @@ test('importList sends the exact printing for rows that carry one and falls back
     + '1,Sol Ring,c21,11111111-1111-1111-1111-111111111111,,Commander\r\n'
     + '2,Sol Ring,c21,,263,Commander\r\n'
     + '1,Sol Ring,,,,\r\n';
+  a.call('showModal', '<h2>Import list</h2>'); // as importDialog leaves it
   await a.call('importList', csv, d.id, (m) => reports.push(m));
   assert.deepEqual(a.requests[0].body.identifiers[0], { id: '11111111-1111-1111-1111-111111111111' });
   assert.deepEqual(a.requests[0].body.identifiers[1], { set: 'c21', collector_number: '263' });
@@ -297,6 +307,8 @@ test('importList sends the exact printing for rows that carry one and falls back
     { cardId: 'sol-ring', qty: 2, foil: false, board: 'commander' },
   ]);
   assert.equal(reports.at(-1), 'Archidekt CSV: imported 4 cards. 1 matched by name only — check their printings.');
+  // review: the dialog stays open so that note can be read (it used to close with a plain toast)
+  assert.ok(!a.element('#modal').classList.contains('hidden'));
 });
 
 test('importList lands trade counts in the collection (clamped to qty) and ignores them for decks', async () => {
