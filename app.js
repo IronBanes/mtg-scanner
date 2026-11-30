@@ -539,9 +539,9 @@ function parseOldLine(text) {
   return { num, year: years.length ? years[years.length - 1] : undefined };
 }
 
-/** Find the right printing of a card whose bottom line has a collector number but no set code: one
-    search by name and number, plus the copyright year when OCR read one. Keeps same-oracle, non-digital
-    printings and prefers the one released in that year. A 404 or a network error returns null (the name
+/** Find the right printing of a card whose bottom line has a collector number and/or copyright year but no
+    set code: one search by name, number (when read) and year (when read). Keeps same-oracle, non-digital
+    printings and prefers the one released in that year; with a year alone it picks only a single match. A 404 or a network error returns null (the name
     match stays), never throws. Cached per name|num|year for the session, so the second, confirming frame
     of auto-scan makes no new request and both frames pick the same printing. */
 const printingCache = new Map();
@@ -550,10 +550,13 @@ async function printingByNumber(card, num, year) {
   if (printingCache.has(key)) return printingCache.get(key);
   let printing = null;
   try {
-    const q = `!"${card.name}" cn:${num}` + (year ? ` year>=${year - 1} year<=${year}` : '');
+    const q = `!"${card.name}"` + (num ? ` cn:${num}` : '') + (year ? ` year>=${year - 1} year<=${year}` : '');
     const res = await sf('/cards/search?unique=prints&q=' + encodeURIComponent(q));
     const rows = (res.data || []).filter((p) => p.oracle_id === card.oracle_id && !p.digital);
-    printing = ((year && rows.find((p) => Number(String(p.released_at || '').slice(0, 4)) === year)) || rows[0] || null);
+    const inYear = year ? rows.filter((p) => Number(String(p.released_at || '').slice(0, 4)) === year) : [];
+    // with a number: the printing from that year, else the first; with only a year (the tiny number was
+    // unreadable): only when exactly one paper printing came out that year, never a guess between several
+    printing = num ? (inYear[0] || rows[0] || null) : (inYear.length === 1 ? inYear[0] : null);
   } catch (e) {
     if (e.status !== 404) return null; // a network hiccup: keep the name match now, but don't remember "none"
   }
@@ -627,7 +630,7 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
         const oldCanvas = cropForOcr(src, rect, OLD_SET_ZONE, 900);
         const r3 = await w.recognize(oldCanvas);
         const { num: oldNum, year } = parseOldLine(r3.data.text);
-        if (oldNum) {
+        if (oldNum || year) {
           const p = await printingByNumber(card, oldNum, year);
           if (p) card = p;
         }

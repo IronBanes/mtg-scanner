@@ -442,6 +442,21 @@ test('"also add to my collection" applies to Add in the card popup and to "Add a
   assert.equal(a.state().collection.reduce((s, e) => s + e.qty, 0), 5);
 });
 
+test('review (Claude): with only a year read, a printing is picked only when it is the one paper printing that year', async () => {
+  // real photos: the tiny "347/350" was unreadable but "2002" was
+  const ess = card('lgn-ess', { name: 'Essence Sliver', oracle_id: 'ess-oracle', released_at: '2003-02-03' });
+  const forests = [card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' }),
+    card('jud-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' })];
+  const a = app({ route: (url) => {
+    const q = url.searchParams.get('q') || '';
+    if (q.includes('cn:')) return failure(404);
+    return ok({ data: q.includes('Essence') ? [ess] : forests });
+  } });
+  assert.equal((await a.call('printingByNumber', { name: 'Essence Sliver', oracle_id: 'ess-oracle' }, undefined, 2003)).id, 'lgn-ess');
+  assert.equal(await a.call('printingByNumber', { name: 'Forest', oracle_id: 'forest-oracle' }, undefined, 2002), null, 'two Forests in 2002: no guess');
+  assert.ok(!a.requests.some((r) => (r.url.searchParams.get('q') || '').includes('cn:undefined')));
+});
+
 test('review (Claude): a network error in printingByNumber is not remembered, so the next scan retries', async () => {
   let down = true;
   const ons = card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' });
