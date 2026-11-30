@@ -1645,7 +1645,7 @@ test('changeScan swaps a deck scan to another printing without changing quantiti
 
 test('changeScan toggles the finish, and with alsoColl the collection copy follows', () => {
   const a = app();
-  a.call('cache', card());
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] })); // the real Sol Ring comes in foil
   const d = a.call('createDeck', 'Burn');
   a.state().settings.alsoCollection = true;
   a.state().settings.dest = d.id;
@@ -1680,7 +1680,8 @@ test('a card already removed from its deck changes in recent scans only, and not
   a.call('addTo', d.id, 'sol-ring', false);
   a.call('addTo', 'collection', 'sol-ring', false, 5);
   a.call('removeFrom', d.id, 'sol-ring', false); // the user already took the deck copy back out
-  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'recent-only');
+  // review (Sonnet): the collection copy did swap, so this is partial (the toast names what changed), not recent-only
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'partial-deck');
   assert.equal(d.cards.length, 0, 'no copy was added to the deck');
   // the scan's own collection copy still swaps: one out, one in; the other four stay Sol Ring
   assert.deepEqual(json(a.state().collection).map(({ cardId, foil, qty }) => ({ cardId, foil, qty })), [
@@ -1693,6 +1694,47 @@ test('a card already removed from its deck changes in recent scans only, and not
   a.state().recent.unshift(gone);
   assert.equal(a.call('changeScan', gone, { cardId: 'sol-cmm' }), 'recent-only');
   assert.equal(a.state().decks[0].cards.length, 0);
+});
+
+test('review (Sonnet): a scan added while Review is open does not shift a row\'s buttons onto another card', () => {
+  // the drawn list's row 0 Remove button (the harness hands openScanReview this fake button)
+  const btn = { dataset: { i: '0' } };
+  const a = app({ all: { '[data-rev-remove]': [btn], '[data-rev-foil]': [], '[data-rev-print]': [] } });
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('openScanReview'); // row 0 = Sol Ring
+  // auto-scan adds Opt at the front of recent while the list is open (state.recent[0] is now Opt)
+  a.call('addScanned', a.state().cards.opt);
+  btn.onclick(); // Remove on the Sol Ring row, as drawn
+  assert.deepEqual(json(d.cards.map((e) => e.cardId)), ['opt'], 'Sol Ring was removed, not Opt');
+});
+
+test('review (Sonnet): changeScan and undoScan ignore an entry that was already undone', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.dest = d.id;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('addTo', d.id, 'sol-ring', false, 2); // two more copies from elsewhere
+  const entry = a.state().recent[0];
+  a.call('undoScan', entry);
+  assert.equal(d.cards[0].qty, 2);
+  assert.equal(a.call('changeScan', entry, { foil: true }), 'gone', 'a picker left open after Undo changes nothing');
+  a.call('undoScan', entry); // an old toast's Undo
+  assert.equal(d.cards[0].qty, 2, 'no second copy taken');
+});
+
+test('review (Sonnet): picking a printing with no foil finish makes a foil scan normal', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  a.call('cache', card('sol-nf', { finishes: ['nonfoil'] }));
+  const entry = { cardId: 'sol-ring', foil: true, t: 1, dest: 'none' };
+  a.state().recent.push(entry);
+  a.call('changeScan', entry, { cardId: 'sol-nf' });
+  assert.equal(entry.foil, false);
 });
 
 test('changeScan with nothing to change returns same and touches nothing', () => {

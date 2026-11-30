@@ -919,7 +919,9 @@ function addScanned(card, { quiet } = {}) {
   if (!quiet || dest !== 'none') toast(msg, 'Undo', () => undoScan(entry));
 }
 function undoScan(entry) {
-  const i = state.recent.indexOf(entry); if (i >= 0) state.recent.splice(i, 1);
+  // an entry already undone or cleared (an old toast's Undo after Review removed it) must not take out more copies
+  const i = state.recent.indexOf(entry); if (i < 0) return;
+  state.recent.splice(i, 1);
   if (entry.dest !== 'none') removeFrom(entry.dest, entry.cardId, entry.foil);
   if (entry.alsoColl) removeFrom('collection', entry.cardId, entry.foil);
   save(); renderAll();
@@ -929,17 +931,24 @@ function undoScan(entry) {
     the user already moved or removed is never duplicated. Returns 'same' (nothing changed), 'moved' (every
     copy swapped) or 'recent-only' (a destination no longer had it, so only the recent entry changed). */
 function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
+  if (!state.recent.includes(entry)) return 'gone'; // undone or cleared while a picker was open: change nothing
+  // a printing with no foil finish can't be foil (picking one for a foil scan makes it normal)
+  const fin = state.cards[cardId]?.finishes;
+  if (foil && fin && !fin.some((f) => f === 'foil' || f === 'etched')) foil = false;
   if (cardId === entry.cardId && !!foil === !!entry.foil) return 'same';
   const oldId = entry.cardId, oldFoil = entry.foil;
   const swap = (dest) => { if (!removeFrom(dest, oldId, oldFoil)) return false; addTo(dest, cardId, foil); return true; };
-  let moved = true;
-  if (entry.dest === 'collection' || state.decks.some((d) => d.id === entry.dest)) moved = swap(entry.dest);
-  else if (entry.dest && entry.dest !== 'none') moved = false; // its deck was deleted: no copy left to swap
-  if (entry.alsoColl) moved = swap('collection') && moved;
+  // each destination: true (swapped), false (it no longer had the copy, or its deck was deleted), null (none)
+  const saved = entry.dest && entry.dest !== 'none';
+  const inDest = saved ? (entry.dest === 'collection' || state.decks.some((d) => d.id === entry.dest) ? swap(entry.dest) : false) : null;
+  const inColl = entry.alsoColl ? swap('collection') : null;
   entry.cardId = cardId;
   entry.foil = !!foil;
   save(); renderAll();
-  return moved ? 'moved' : 'recent-only';
+  const results = [inDest, inColl].filter((r) => r !== null);
+  if (results.every(Boolean)) return 'moved';
+  if (!results.some(Boolean)) return 'recent-only';
+  return inDest ? 'partial-collection' : 'partial-deck'; // one of deck/collection swapped, the other no longer had it
 }
 
 // ---------------------------------------------------------------- scan result (single)
@@ -1012,15 +1021,16 @@ function renderRecent() {
 
 // ---------------------------------------------------------------- review scans
 /** The Review scans screen (modal): the newest 50 cached scans, each fixable in place — another printing,
-    foil on or off, or remove (which undoes the scan, copies and all). The buttons carry the entry's index in
-    state.recent and look it up again when tapped, and the list re-renders after every change, so no stale
-    index survives a removal. */
+    foil on or off, or remove (which undoes the scan, copies and all). Each button's data-i points into the
+    entries captured when the list was drawn, not into state.recent, so a scan added meanwhile (auto-scan, an
+    Undo) can't shift a button onto another card; an entry no longer in recent is ignored. */
 function openScanReview() {
-  const rows = state.recent.map((entry, i) => ({ entry, i })).filter(({ entry }) => state.cards[entry.cardId]).slice(0, 50);
+  ++modalSeq; // stops a printing list still loading from the picker this list replaces
+  const rows = state.recent.filter((entry) => state.cards[entry.cardId]).slice(0, 50).map((entry, i) => ({ entry, i }));
   showModal(`<h2>Review scans</h2>
     <ul class="cards">${rows.map(reviewRowHtml).join('')}</ul>
     ${rows.length ? '' : '<p class="empty">No recent scans to review.</p>'}`);
-  const at = (b) => state.recent[Number(b.dataset.i)];
+  const at = (b) => { const e = rows[Number(b.dataset.i)]?.entry; return e && state.recent.includes(e) ? e : null; };
   $$('[data-rev-print]').forEach((b) => (b.onclick = () => { const entry = at(b); return entry ? openReviewPrinting(entry) : undefined; }));
   $$('[data-rev-foil]').forEach((b) => (b.onclick = () => {
     const entry = at(b); if (!entry) return;
@@ -1036,18 +1046,19 @@ function openScanReview() {
     openScanReview();
   }));
 }
-/** One review row: the card like a recent row (tapping it opens the card), plus where the scan went and the
-    three fix buttons wrapped under the info. */
+/** One review row: the card like a recent row, plus where the scan went and the three fix buttons wrapped
+    under the info. The row doesn't open the card popup: that would replace the review list with no way back. */
 function reviewRowHtml({ entry, i }) {
   const c = state.cards[entry.cardId], foil = !!entry.foil;
   const finishes = c.finishes || [];
-  const canToggle = finishes.includes('foil') && finishes.includes('nonfoil');
+  // foil can be turned off even on a printing with one finish (a scan marked foil by mistake)
+  const canToggle = (finishes.includes('foil') && finishes.includes('nonfoil')) || foil;
   const gone = entry.dest && entry.dest !== 'none' && entry.dest !== 'collection' && !state.decks.some((d) => d.id === entry.dest);
   const dest = gone ? ' · its deck was deleted'
     : entry.dest && entry.dest !== 'none' ? ` → ${esc(destLabel(entry.dest))}${entry.alsoColl ? ' + Collection' : ''}` : ' · not saved';
   return `<li class="rev">
-    <img src="${esc(c.thumb)}" alt="" loading="lazy" data-open="${esc(c.id)}">
-    <div class="meta" data-open="${esc(c.id)}">
+    <img src="${esc(c.thumb)}" alt="" loading="lazy">
+    <div class="meta">
       <div class="n">${esc(c.name)}${foil ? '<span class="badge foil">FOIL</span>' : ''}</div>
       <div class="s">${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${money(unitPrice(c, foil))}${dest}</div>
     </div>
@@ -1089,8 +1100,11 @@ async function openReviewPrinting(entry) {
     copy, so only the recent entry moved. */
 function scanChangeToast(r, entry, what) {
   if (r === 'same') return;
+  if (r === 'gone') return toast('That scan was already undone — nothing changed');
   const deck = entry.dest !== 'collection' && entry.dest !== 'none' && state.decks.find((d) => d.id === entry.dest);
   const where = entry.dest === 'none' ? 'recent scans' : entry.dest === 'collection' || deck ? destLabel(entry.dest) : null;
+  if (r === 'partial-collection') return toast(`${what} in ${where} — the collection no longer had its copy`);
+  if (r === 'partial-deck') return toast(`${what} in Collection — ${where ? `${where} no longer had it` : 'its deck was deleted'}`);
   toast(r === 'moved'
     ? `${what} in ${where}${entry.alsoColl ? ' + Collection' : ''}`
     : where ? `Changed in recent scans only — it wasn’t in ${where} any more` : 'Changed in recent scans only — its deck was deleted');
