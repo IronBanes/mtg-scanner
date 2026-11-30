@@ -3724,8 +3724,7 @@ test('a saved camera that is gone falls back to the default; a refused permissio
 test('the saved camera under a new id (same label) is found again', async () => {
   const p = phone({ fail: { 'old-id': 'OverconstrainedError' } }), a = camApp(p);
   Object.assign(a.state().settings, { camId: 'old-id', camLabel: 'Back Telephoto Camera' });
-  await a.call('startCamera');
-  for (let i = 0; i < 5; i++) await settle();
+  await a.call('startCamera'); // no waiting: the move to the saved lens is done before a scan can start
   assert.deepEqual(p.opened, ['old-id', 'default', 'tele']);
   assert.equal(a.state().settings.camId, 'tele', 'the new id is saved');
 });
@@ -3748,4 +3747,81 @@ test('stopping the camera during a switch leaves nothing running', async () => {
   await a.call('switchCamera', 'ultra');
   assert.equal(p.streams[1].track.stopped, true, 'the new camera was closed again');
   assert.equal(a.eval('cam.stream'), null);
+});
+
+test('review (Sonnet): no scan while the lens changes; the shutter is off and auto-scan waits', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  let release;
+  const gum = p.md.getUserMedia;
+  p.md.getUserMedia = (c) => new Promise((r) => { release = () => r(gum(c)); });
+  const switching = a.call('switchCamera', 'ultra');
+  await settle();
+  assert.equal(a.eval('camSwitching'), true);
+  assert.equal(a.element('#shutterBtn').disabled, true, 'shutter off during the switch');
+  assert.equal(a.element('#camSelect').disabled, true);
+  const ocrBefore = a.eval('cam.busy');
+  await a.call('scanOnce');
+  assert.equal(a.eval('cam.busy'), ocrBefore, 'the shutter did nothing on the dead frame');
+  release(); await switching;
+  assert.equal(a.element('#shutterBtn').disabled, false, 'shutter back on');
+  assert.equal(a.eval('cam.lastSeen'), null);
+});
+
+test('review (Sonnet): starting the camera waits for a switch in flight, so only one camera opens at a time', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  let release, open = 0, most = 0;
+  const gum = p.md.getUserMedia;
+  p.md.getUserMedia = async (c) => {
+    open++; most = Math.max(most, open);
+    try { if (c.video.deviceId?.exact === 'ultra') await new Promise((r) => { release = r; }); return await gum(c); } finally { open--; }
+  };
+  const switching = a.call('switchCamera', 'ultra');
+  await settle();
+  a.call('stopCamera'); // the app went to the background…
+  const starting = a.call('startCamera'); // …and came back while the switch was still opening the lens
+  await settle();
+  assert.equal(open, 1, 'the start waits');
+  release(); await switching; assert.equal(await starting, true);
+  assert.equal(most, 1);
+  assert.equal(p.streams.filter((st) => !st.track.stopped).length, 1, 'exactly one camera running');
+  assert.equal(a.element('#video').srcObject, a.eval('cam.stream'));
+});
+
+test('review (Sonnet): a saved lens that won\'t open isn\'t retried by itself; picking it still tries', async () => {
+  const p = phone({ fail: { tele: 'NotReadableError' } }), a = camApp(p);
+  Object.assign(a.state().settings, { camId: 'tele', camLabel: 'Back Telephoto Camera' });
+  assert.equal(await a.call('startCamera'), true);
+  assert.deepEqual(p.opened, ['tele', 'default'], 'the label match is the same failed lens: not tried again');
+  await a.call('switchCamera', 'tele');
+  assert.deepEqual(p.opened, ['tele', 'default', 'tele', 'wide'], 'a tap tries it, then goes back');
+  assert.equal(a.element('#camSelect').value, 'wide', 'the picker shows the lens in use, not the failed pick');
+});
+
+test('review (Sonnet): when no camera will open after a switch, the camera message explains and offers Try again', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  p.md.getUserMedia = async () => { const e = new Error('Could not start video source'); e.name = 'NotReadableError'; throw e; };
+  await a.call('switchCamera', 'ultra');
+  assert.equal(a.eval('cam.stream'), null);
+  assert.ok(!a.element('#camMsg').classList.contains('hidden'));
+  assert.match(a.element('#camMsg').innerHTML, /Could not start video source[\s\S]*Try again/);
+});
+
+test('review (Sonnet): the picker isn\'t rebuilt when nothing changed (a devicechange can\'t close it)', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  const sel = a.element('#camSelect');
+  sel.innerHTML += '<!-- marker -->';
+  await a.call('listCameras');
+  assert.match(sel.innerHTML, /marker/);
+});
+
+test('review (Sonnet): only "front" labels count as front cameras', () => {
+  const a = app();
+  assert.equal(a.call('isFrontCam', 'Front Camera'), true);
+  assert.equal(a.call('isFrontCam', 'camera2 1, facing front'), true);
+  assert.equal(a.call('isFrontCam', 'USB user camera'), false);
+  assert.equal(a.call('isFrontCam', 'Back Camera'), false);
 });

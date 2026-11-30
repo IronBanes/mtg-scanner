@@ -741,23 +741,39 @@ function guideRectInVideo() {
   return { x: (gr.left - box.left - offX) / scale, y: (gr.top - box.top - offY) / scale, w: gr.width / scale, h: gr.height / scale };
 }
 
-async function startCamera() {
+/** Starting and switching the camera take turns: each waits for the one in progress (one camera open at a time). */
+let camOp = null;
+async function withCamLock(fn) {
+  while (camOp) await camOp;
+  let done;
+  camOp = new Promise((r) => { done = r; });
+  try { return await fn(); } finally { camOp = null; done(); }
+}
+function startCamera() { return withCamLock(startCameraNow); }
+async function startCameraNow() {
   if (cam.stream) return true;
   try {
     cam.stream = await openCamStream();
     const v = $('#video'); v.srcObject = cam.stream; await v.play();
     $('#camera').scrollIntoView?.({ block: 'center', behavior: 'smooth' }); // bring the camera into view, clear of the top bar
     await keepFocus(cam.stream);
-    listCameras().then(restoreSavedCam); // labels are readable now that the camera is allowed
+    // labels are readable now that the camera is allowed; finish any move to the saved lens before a scan starts
+    await listCameras();
+    await restoreSavedCam();
+    if (!cam.stream) return false; // stopped meanwhile, or the saved lens and the way back both failed
     $('#camMsg').classList.add('hidden');
     getWorker().then(() => setStatus('Ready')).catch((e) => setStatus(e.message));
     setStatus('Loading scanner…');
     return true;
   } catch (e) {
-    $('#camMsg').innerHTML = `<p>Camera unavailable: ${esc(e.message || e.name)}.<br>Allow camera access for this site, or use <b>Photo</b> / <b>Type</b> below.</p><button class="btn primary" id="startCamBtn2">Try again</button>`;
-    $('#startCamBtn2').onclick = startCamera;
+    camUnavailable(e);
     return false;
   }
+}
+function camUnavailable(e) {
+  $('#camMsg').innerHTML = `<p>Camera unavailable: ${esc(e?.message || e?.name || 'unknown error')}.<br>Allow camera access for this site, or use <b>Photo</b> / <b>Type</b> below.</p><button class="btn primary" id="startCamBtn2">Try again</button>`;
+  $('#startCamBtn2').onclick = startCamera;
+  $('#camMsg').classList.remove('hidden');
 }
 function stopCamera() {
   stopAuto();
@@ -771,7 +787,9 @@ function stopCamera() {
 // close-ups). The picker over the camera lists them; the choice is saved as its device id and its label (an id
 // can change after the site's data is cleared, and a restored backup carries another phone's ids).
 let camList = []; // video inputs, back cameras first
-let camSwitching = false;
+let camSwitching = false; // scans wait while the lens changes (the old camera is already off)
+const camFailed = new Set(); // lenses that wouldn't open this session: not retried by themselves
+let camPickerHtml = '';
 // [name in the list, the chip's short name]
 const CAM_NAMES = {
   'back camera': ['Wide (1×)', '1×'], 'back ultra wide camera': ['Ultra wide (0.5×)', '0.5×'],
@@ -788,7 +806,7 @@ function camName(label, i) {
 function camShort(label, i) {
   return CAM_NAMES[String(label || '').trim().toLowerCase()]?.[1] || (isFrontCam(label) ? 'Front' : 'Cam ' + (i + 1));
 }
-const isFrontCam = (label) => /front|user|facing front/i.test(label || '');
+const isFrontCam = (label) => /\bfront\b/i.test(label || ''); // "Front Camera", Android's "camera2 1, facing front"
 function camConstraints(id) {
   const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
   return { audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: { ideal: 'environment' }, ...size } };
@@ -807,7 +825,10 @@ async function openCamStream() {
   const md = navigator.mediaDevices, id = state.settings.camId;
   if (id) {
     try { return await md.getUserMedia(camConstraints(id)); }
-    catch (e) { if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e; } // gone or busy: use the default
+    catch (e) {
+      if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e;
+      camFailed.add(id); // gone or busy: use the default
+    }
   }
   return md.getUserMedia(camConstraints(''));
 }
@@ -824,31 +845,41 @@ function renderCamPicker() {
   if (!sel || !pick) return;
   if (!cam.stream || camList.length < 2) { pick.classList.add('hidden'); return; }
   const cur = currentCamId(), at = camList.findIndex((d) => d.deviceId === cur);
-  sel.innerHTML = camList.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(camName(d.label, i))}</option>`).join('')
-    + (camList.some((d) => d.deviceId === cur) ? '' : '<option value="" selected>Default camera</option>');
+  const html = camList.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(camName(d.label, i))}</option>`).join('')
+    + (at < 0 ? '<option value="" selected>Default camera</option>' : '');
+  // rebuilt only when the list changed, so a devicechange doesn't close the picker while it's open
+  if (html !== camPickerHtml) { sel.innerHTML = html; camPickerHtml = html; }
+  const want = at < 0 ? '' : cur;
+  if (sel.value !== want) sel.value = want; // after a failed switch, show the lens actually in use
   sel.disabled = camSwitching;
   $('#camShort').textContent = at < 0 ? 'Camera' : camShort(camList[at].label, at);
   pick.classList.remove('hidden');
 }
 /** Switch the running camera. The old one stops first: iPhones can't keep two cameras open. */
-async function switchCamera(id) {
-  if (!cam.stream || camSwitching || !id || id === currentCamId()) { renderCamPicker(); return; }
+function switchCamera(id) { return withCamLock(() => switchCameraNow(id)); }
+async function switchCameraNow(id) {
+  if (!cam.stream || !id || id === currentCamId()) { renderCamPicker(); return; }
   const prev = currentCamId(), old = cam.stream;
   camSwitching = true; renderCamPicker();
+  $('#shutterBtn').disabled = true;
   try {
     old.getTracks?.().forEach((t) => t.stop());
     let next, ok = true;
     try { next = await navigator.mediaDevices.getUserMedia(camConstraints(id)); }
-    catch (e) {
-      ok = false;
-      try { next = await navigator.mediaDevices.getUserMedia(camConstraints(prev)); } // back to the one that worked
-      catch { if (cam.stream === old) stopCamera(); toast('Couldn’t open that camera'); return; }
+    catch {
+      ok = false; camFailed.add(id);
+      // back to the one that worked (or the default back camera when the browser didn't say which that was)
+      try { next = await navigator.mediaDevices.getUserMedia(camConstraints(prev)); }
+      catch (e2) { if (cam.stream === old) { stopCamera(); camUnavailable(e2); } return; }
     }
     if (cam.stream !== old) { next.getTracks?.().forEach((t) => t.stop()); return; } // the camera was stopped meanwhile
     cam.stream = next;
     const v = $('#video'); v.srcObject = next;
     try { await v.play(); } catch {}
     keepFocus(next);
+    // a new view: auto-scan needs two fresh frames to agree again (the "same card still in view" gap is kept, so a
+    // card that stayed in front of the camera isn't added twice)
+    cam.lastSeen = null; cam.misses = 0;
     if (ok) {
       const d = camList.find((c) => c.deviceId === id);
       Object.assign(state.settings, { camId: id, camLabel: d?.label || '' });
@@ -856,6 +887,7 @@ async function switchCamera(id) {
     } else toast('Couldn’t open that camera');
   } finally {
     camSwitching = false;
+    $('#shutterBtn').disabled = cam.busy;
     renderCamPicker();
   }
 }
@@ -866,14 +898,14 @@ async function restoreSavedCam() {
   const cur = currentCamId();
   if (cur && cur === camId) return;
   const match = camList.find((d) => d.label === camLabel);
-  if (!match || match.deviceId === cur) return;
-  await switchCamera(match.deviceId);
+  if (!match || match.deviceId === cur || camFailed.has(match.deviceId)) return;
+  await switchCameraNow(match.deviceId); // inside startCamera's turn
 }
 /** The scan screen's status line. (Not `status`: that name is the browser's window.status.) */
 function setStatus(msg) { $('#scanStatus').textContent = msg || ''; }
 
 async function scanOnce() {
-  if (cam.busy) return;
+  if (cam.busy || camSwitching) return;
   if (!cam.stream && !(await startCamera())) return;
   const rect = guideRectInVideo(); if (!rect) return;
   cam.busy = true; $('#shutterBtn').disabled = true; setStatus('Reading card…');
@@ -907,7 +939,7 @@ function stopAuto() {
 async function loopAuto() {
   while (cam.auto) {
     const rect = guideRectInVideo();
-    if (!rect || cam.busy) { await sleep(300); continue; }
+    if (!rect || cam.busy || camSwitching) { await sleep(300); continue; }
     cam.busy = true;
     try {
       // Old-frame crops add two OCR passes to every miss, so auto-scan only uses them when "Scanning old cards"
