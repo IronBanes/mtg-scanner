@@ -98,7 +98,8 @@ const defaultState = () => ({
   // cond/lang: what new collection copies are (Settings)
   // backupAt/backupSig/backupSnooze (release 21): when the last backup was saved, a fingerprint of
   // the data it holds, and don't remind before this time — additive keys, so no SCHEMA bump
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 },
+  // camId/camLabel (release 23): the camera picked for scanning ('' = the default back camera); additive
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -743,13 +744,11 @@ function guideRectInVideo() {
 async function startCamera() {
   if (cam.stream) return true;
   try {
-    cam.stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-    });
+    cam.stream = await openCamStream();
     const v = $('#video'); v.srcObject = cam.stream; await v.play();
     $('#camera').scrollIntoView?.({ block: 'center', behavior: 'smooth' }); // bring the camera into view, clear of the top bar
-    try { const [track] = cam.stream.getVideoTracks(); const caps = track.getCapabilities?.() || {};
-      if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+    await keepFocus(cam.stream);
+    listCameras().then(restoreSavedCam); // labels are readable now that the camera is allowed
     $('#camMsg').classList.add('hidden');
     getWorker().then(() => setStatus('Ready')).catch((e) => setStatus(e.message));
     setStatus('Loading scanner…');
@@ -762,9 +761,113 @@ async function startCamera() {
 }
 function stopCamera() {
   stopAuto();
-  if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+  if (cam.stream) cam.stream.getTracks?.().forEach((t) => t.stop());
   cam.stream = null;
+  renderCamPicker();
   $('#camMsg').classList.remove('hidden');
+}
+// ---------------------------------------------------------------- camera choice
+// iPhones list each back lens as its own camera (plus "virtual" ones that switch lenses by themselves, e.g. for
+// close-ups). The picker over the camera lists them; the choice is saved as its device id and its label (an id
+// can change after the site's data is cleared, and a restored backup carries another phone's ids).
+let camList = []; // video inputs, back cameras first
+let camSwitching = false;
+// [name in the list, the chip's short name]
+const CAM_NAMES = {
+  'back camera': ['Wide (1×)', '1×'], 'back ultra wide camera': ['Ultra wide (0.5×)', '0.5×'],
+  'back telephoto camera': ['Telephoto', 'Tele'],
+  'back dual camera': ['Auto (wide + telephoto)', 'Auto'], 'back dual wide camera': ['Auto (wide + ultra wide)', 'Auto'],
+  'back triple camera': ['Auto (all lenses)', 'Auto'], 'front camera': ['Front', 'Front'], 'front truedepth camera': ['Front', 'Front'],
+};
+/** A name for a camera's label ("Back Ultra Wide Camera" → "Ultra wide (0.5×)"); other labels as they are. */
+function camName(label, i) {
+  const l = String(label || '').trim();
+  return CAM_NAMES[l.toLowerCase()]?.[0] || l || 'Camera ' + (i + 1);
+}
+/** The chip's short name ("0.5×"), so it fits beside the name zone. */
+function camShort(label, i) {
+  return CAM_NAMES[String(label || '').trim().toLowerCase()]?.[1] || (isFrontCam(label) ? 'Front' : 'Cam ' + (i + 1));
+}
+const isFrontCam = (label) => /front|user|facing front/i.test(label || '');
+function camConstraints(id) {
+  const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+  return { audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: { ideal: 'environment' }, ...size } };
+}
+function camTrack(stream = cam.stream) { return stream?.getVideoTracks?.()[0] || null; }
+/** The device id of the camera in use ('' when the browser doesn't say). */
+function currentCamId() { try { return camTrack()?.getSettings?.().deviceId || ''; } catch { return ''; } }
+async function keepFocus(stream) {
+  try {
+    const track = camTrack(stream), caps = track?.getCapabilities?.() || {};
+    if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+  } catch {}
+}
+/** Open the saved camera, else the default back camera. A refused permission is passed on. */
+async function openCamStream() {
+  const md = navigator.mediaDevices, id = state.settings.camId;
+  if (id) {
+    try { return await md.getUserMedia(camConstraints(id)); }
+    catch (e) { if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e; } // gone or busy: use the default
+  }
+  return md.getUserMedia(camConstraints(''));
+}
+/** Re-read the camera list (labels only appear once the camera is allowed) and redraw the picker. */
+async function listCameras() {
+  let all = [];
+  try { all = (await navigator.mediaDevices?.enumerateDevices?.()) || []; } catch {}
+  const vids = all.filter((d) => d.kind === 'videoinput' && d.deviceId);
+  camList = [...vids.filter((d) => !isFrontCam(d.label)), ...vids.filter((d) => isFrontCam(d.label))];
+  renderCamPicker();
+}
+function renderCamPicker() {
+  const sel = $('#camSelect'), pick = $('#camPick');
+  if (!sel || !pick) return;
+  if (!cam.stream || camList.length < 2) { pick.classList.add('hidden'); return; }
+  const cur = currentCamId(), at = camList.findIndex((d) => d.deviceId === cur);
+  sel.innerHTML = camList.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(camName(d.label, i))}</option>`).join('')
+    + (camList.some((d) => d.deviceId === cur) ? '' : '<option value="" selected>Default camera</option>');
+  sel.disabled = camSwitching;
+  $('#camShort').textContent = at < 0 ? 'Camera' : camShort(camList[at].label, at);
+  pick.classList.remove('hidden');
+}
+/** Switch the running camera. The old one stops first: iPhones can't keep two cameras open. */
+async function switchCamera(id) {
+  if (!cam.stream || camSwitching || !id || id === currentCamId()) { renderCamPicker(); return; }
+  const prev = currentCamId(), old = cam.stream;
+  camSwitching = true; renderCamPicker();
+  try {
+    old.getTracks?.().forEach((t) => t.stop());
+    let next, ok = true;
+    try { next = await navigator.mediaDevices.getUserMedia(camConstraints(id)); }
+    catch (e) {
+      ok = false;
+      try { next = await navigator.mediaDevices.getUserMedia(camConstraints(prev)); } // back to the one that worked
+      catch { if (cam.stream === old) stopCamera(); toast('Couldn’t open that camera'); return; }
+    }
+    if (cam.stream !== old) { next.getTracks?.().forEach((t) => t.stop()); return; } // the camera was stopped meanwhile
+    cam.stream = next;
+    const v = $('#video'); v.srcObject = next;
+    try { await v.play(); } catch {}
+    keepFocus(next);
+    if (ok) {
+      const d = camList.find((c) => c.deviceId === id);
+      Object.assign(state.settings, { camId: id, camLabel: d?.label || '' });
+      save();
+    } else toast('Couldn’t open that camera');
+  } finally {
+    camSwitching = false;
+    renderCamPicker();
+  }
+}
+/** After the default camera opened: if the saved one is still here under a new id (same label), switch to it. */
+async function restoreSavedCam() {
+  const { camId, camLabel } = state.settings;
+  if (!camLabel || !cam.stream) return;
+  const cur = currentCamId();
+  if (cur && cur === camId) return;
+  const match = camList.find((d) => d.label === camLabel);
+  if (!match || match.deviceId === cur) return;
+  await switchCamera(match.deviceId);
 }
 /** The scan screen's status line. (Not `status`: that name is the browser's window.status.) */
 function setStatus(msg) { $('#scanStatus').textContent = msg || ''; }
@@ -2752,6 +2855,8 @@ function init() {
   $('#sharedBtn').onclick = openSharedCards; // the Shared cards modal, next to New deck
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
+  $('#camSelect').onchange = (e) => switchCamera(e.target.value);
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (cam.stream) listCameras(); });
 
   // auto-refresh prices older than a day, in the background
   const stale = Object.values(state.cards).filter((c) => Date.now() - (c.updated || 0) > 864e5).map((c) => c.id);

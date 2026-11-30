@@ -14,7 +14,7 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
@@ -2081,7 +2081,7 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   const data = JSON.parse(a.stored.get(storageKey));
   assert.equal(data.schema, 2);
   assert.ok(!('filters' in data) && !('filters' in data.settings), 'no filter keys are saved');
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
   a.eval('collFilters.colors = []; collFilters.min = ""');
 });
 
@@ -3537,7 +3537,7 @@ test('Settings: Export backup records only on success, and the Last backup line 
 test('an old save without the backup keys loads with the defaults; no schema change', () => {
   const raw = JSON.stringify(saved({ collection: [{ cardId: 'sol-ring', qty: 12, added: 1 }] }));
   const a = app({ raw });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
   assert.equal(a.state().schema, 2);
   assert.equal(a.call('backupDue', NOW), true, 'an existing collection that was never backed up: due once, as intended');
   a.call('addTo', 'collection', 'sol-ring', false);
@@ -3630,4 +3630,122 @@ test('review (CodeRabbit): a big import made while the share sheet was open stil
   await a.element('#bkImport').onchange({ target: { files: [{ text: async () => JSON.stringify({ app: 'mtgscan', ...saved({ schema: 2, collection: [{ cardId: 'sol-ring', qty: 12, cond: 'NM', lang: 'en' }] }) }) }] } });
   a.call('addTo', 'collection', 'sol-ring', false, 1);
   assert.equal(a.call('backupDue', a.eval('Date.now()') + 1000), false, 'one card after a restore waits the usual 14 days');
+});
+
+// ---------------------------------------------------------------- camera choice (release 23)
+const IPHONE_CAMS = [
+  { id: 'front', label: 'Front Camera' }, { id: 'wide', label: 'Back Camera' },
+  { id: 'ultra', label: 'Back Ultra Wide Camera' }, { id: 'tele', label: 'Back Telephoto Camera' },
+  { id: 'triple', label: 'Back Triple Camera' },
+];
+/** A fake phone: getUserMedia opens the camera asked for (deviceId exact) or the first back one. */
+function phone({ cams = IPHONE_CAMS, fail = {}, defaultId = 'wide' } = {}) {
+  const opened = [], streams = [];
+  const md = {
+    async enumerateDevices() { return cams.map((c) => ({ kind: 'videoinput', deviceId: c.id, label: c.label })); },
+    async getUserMedia(c) {
+      const id = c.video.deviceId?.exact || defaultId;
+      opened.push(c.video.deviceId ? id : 'default');
+      if (fail[id]) { const e = new Error(fail[id]); e.name = fail[id]; throw e; }
+      const track = { stopped: false, stop() { this.stopped = true; }, getSettings: () => ({ deviceId: id }) };
+      const stream = { id, track, getVideoTracks: () => [track], getTracks: () => [track] };
+      streams.push(stream);
+      return stream;
+    },
+  };
+  return { md, opened, streams };
+}
+function camApp(p) {
+  const a = app({ mediaDevices: p.md });
+  Object.assign(a.element('#video'), { play: async () => {} });
+  a.eval('getWorker = () => new Promise(() => {})'); // no OCR worker in these tests
+  return a;
+}
+const settle = () => new Promise((r) => setImmediate(r));
+
+test('camName: iPhone lenses get short names; other labels stay as they are', () => {
+  const a = app();
+  assert.equal(a.call('camName', 'Back Ultra Wide Camera', 0), 'Ultra wide (0.5×)');
+  assert.equal(a.call('camName', 'Back Camera', 0), 'Wide (1×)');
+  assert.equal(a.call('camName', 'Back Triple Camera', 0), 'Auto (all lenses)');
+  assert.equal(a.call('camName', 'camera2 0, facing back', 0), 'camera2 0, facing back');
+  assert.equal(a.call('camName', '', 2), 'Camera 3', 'no label (camera not allowed yet)');
+});
+
+test('the camera picker: hidden until the camera runs, back cameras first, the one in use selected', async () => {
+  const p = phone(), a = camApp(p);
+  a.call('renderCamPicker');
+  assert.ok(a.element('#camPick').classList.contains('hidden'));
+  await a.call('startCamera'); await settle();
+  const sel = a.element('#camSelect');
+  assert.ok(!a.element('#camPick').classList.contains('hidden'));
+  assert.equal(a.element('#camShort').textContent, '1×', 'the chip says which lens');
+  const names = [...sel.innerHTML.matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(names, ['Wide (1×)', 'Ultra wide (0.5×)', 'Telephoto', 'Auto (all lenses)', 'Front']);
+  assert.match(sel.innerHTML, /value="wide" selected/);
+  a.call('stopCamera');
+  assert.ok(a.element('#camPick').classList.contains('hidden'), 'hidden again once the camera stops');
+});
+
+test('one camera: no picker', async () => {
+  const p = phone({ cams: [{ id: 'wide', label: 'Back Camera' }] }), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  assert.ok(a.element('#camPick').classList.contains('hidden'));
+});
+
+test('switching camera stops the old one first, opens the chosen one and remembers it', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  await a.element('#camSelect').onchange({ target: { value: 'ultra' } });
+  assert.deepEqual(p.opened, ['default', 'ultra']);
+  assert.equal(p.streams[0].track.stopped, true, 'the old camera was stopped');
+  assert.equal(a.element('#video').srcObject, p.streams[1]);
+  assert.equal(a.state().settings.camId, 'ultra');
+  assert.equal(a.state().settings.camLabel, 'Back Ultra Wide Camera');
+  assert.match(a.element('#camSelect').innerHTML, /value="ultra" selected/);
+  assert.equal(a.element('#camShort').textContent, '0.5×');
+  // next time the camera starts, the saved one opens straight away
+  a.call('stopCamera');
+  await a.call('startCamera'); await settle();
+  assert.equal(p.opened.at(-1), 'ultra');
+});
+
+test('a saved camera that is gone falls back to the default; a refused permission still fails', async () => {
+  let p = phone({ fail: { gone: 'NotFoundError' } }), a = camApp(p);
+  Object.assign(a.state().settings, { camId: 'gone', camLabel: '' });
+  assert.equal(await a.call('startCamera'), true);
+  assert.deepEqual(p.opened, ['gone', 'default']);
+  p = phone({ fail: { wide: 'NotAllowedError', tele: 'NotAllowedError' } }); a = camApp(p);
+  Object.assign(a.state().settings, { camId: 'tele' });
+  assert.equal(await a.call('startCamera'), false);
+  assert.deepEqual(p.opened, ['tele'], 'no second prompt after a refusal');
+});
+
+test('the saved camera under a new id (same label) is found again', async () => {
+  const p = phone({ fail: { 'old-id': 'OverconstrainedError' } }), a = camApp(p);
+  Object.assign(a.state().settings, { camId: 'old-id', camLabel: 'Back Telephoto Camera' });
+  await a.call('startCamera');
+  for (let i = 0; i < 5; i++) await settle();
+  assert.deepEqual(p.opened, ['old-id', 'default', 'tele']);
+  assert.equal(a.state().settings.camId, 'tele', 'the new id is saved');
+});
+
+test('a camera that won\'t open goes back to the previous one, and says so', async () => {
+  const p = phone({ fail: { tele: 'NotReadableError' } }), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  await a.call('switchCamera', 'tele');
+  assert.deepEqual(p.opened, ['default', 'tele', 'wide']);
+  assert.equal(a.element('#video').srcObject, p.streams[1]);
+  assert.equal(a.state().settings.camId, '', 'nothing saved');
+  assert.match(a.element('#toast').innerHTML, /Couldn’t open that camera/);
+});
+
+test('stopping the camera during a switch leaves nothing running', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  const gum = p.md.getUserMedia;
+  p.md.getUserMedia = async (c) => { a.call('stopCamera'); return gum(c); }; // the app goes to the background mid-switch
+  await a.call('switchCamera', 'ultra');
+  assert.equal(p.streams[1].track.stopped, true, 'the new camera was closed again');
+  assert.equal(a.eval('cam.stream'), null);
 });
