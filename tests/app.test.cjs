@@ -394,6 +394,16 @@ test('exact mode finds an older printing by collector number and year, cached fo
   assert.equal(searches, 1, 'the session cache makes no new request');
 });
 
+test('review (Claude): a network error in printingByNumber is not remembered, so the next scan retries', async () => {
+  let down = true;
+  const ons = card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' });
+  const a = app({ route: (url) => (url.pathname === '/cards/search' ? (down ? failure(503) : ok({ data: [ons] })) : failure(404)) });
+  const forest = { name: 'Forest', oracle_id: 'forest-oracle' };
+  assert.equal(await a.call('printingByNumber', forest, '347', 2002), null, 'network trouble: no printing this time');
+  down = false;
+  assert.equal((await a.call('printingByNumber', forest, '347', 2002)).id, 'ons-f', 'retried, not served a cached "none"');
+});
+
 test('review: no year read still finds a printing by number, a 404 keeps the name match, digital printings are skipped', async () => {
   // no year: the search narrows by collector number only
   const noYear = app({

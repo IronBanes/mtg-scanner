@@ -554,7 +554,9 @@ async function printingByNumber(card, num, year) {
     const res = await sf('/cards/search?unique=prints&q=' + encodeURIComponent(q));
     const rows = (res.data || []).filter((p) => p.oracle_id === card.oracle_id && !p.digital);
     printing = ((year && rows.find((p) => Number(String(p.released_at || '').slice(0, 4)) === year)) || rows[0] || null);
-  } catch { printing = null; }
+  } catch (e) {
+    if (e.status !== 404) return null; // a network hiccup: keep the name match now, but don't remember "none"
+  }
   printingCache.set(key, printing);
   return printing;
 }
