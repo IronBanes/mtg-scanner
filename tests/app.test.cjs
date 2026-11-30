@@ -14,7 +14,7 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
@@ -392,6 +392,54 @@ test('exact mode finds an older printing by collector number and year, cached fo
   const second = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
   assert.equal(second.card.id, 'ons');
   assert.equal(searches, 1, 'the session cache makes no new request');
+});
+
+test('"also add to my collection": scans into a deck add to both, Undo removes both, off changes nothing', () => {
+  const a = app();
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  const deckQty = () => d.cards.reduce((s, e) => s + e.qty, 0), collQty = () => a.state().collection.reduce((s, e) => s + e.qty, 0);
+  a.state().settings.dest = d.id;
+  // off (default): deck only
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.deepEqual([deckQty(), collQty()], [1, 0]);
+  // on: deck and collection, and the toast says so
+  a.state().settings.alsoCollection = true;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.deepEqual([deckQty(), collQty()], [2, 1]);
+  assert.match(a.element('#toast').innerHTML, /to Burn \+ Collection/);
+  // Undo takes it out of both
+  a.call('undoScan', a.state().recent[0]);
+  assert.deepEqual([deckQty(), collQty()], [1, 0]);
+  // scanning straight into the collection isn't doubled
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(collQty(), 1);
+  // a recent entry saved before this setting existed (no alsoColl) still undoes from its deck only
+  a.state().settings.dest = d.id; a.state().settings.alsoCollection = false;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('undoScan', a.state().recent[0]);
+  assert.deepEqual([deckQty(), collQty()], [1, 1]);
+});
+
+test('"also add to my collection" applies to Add in the card popup and to "Add all to…"', async () => {
+  const a = app({ route: (url) => (url.pathname === '/cards/sol-ring' ? ok(card()) : failure(404)) });
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.alsoCollection = true;
+  await a.call('openCard', 'sol-ring');
+  a.element('#printSel').value = 'sol-ring'; a.element('#addQty').value = '3'; a.element('#addDest').value = d.id; a.element('#addBoard').value = 'main';
+  a.element('#addBtn').onclick();
+  assert.equal(d.cards[0].qty, 3);
+  assert.equal(a.state().collection[0].qty, 3, 'the same 3 copies went to the collection');
+  assert.match(a.element('#toast').innerHTML, /\+ Collection/);
+  // "Add all to…" a deck: two unsaved scans go to the deck and the collection
+  a.state().recent.push({ cardId: 'sol-ring', foil: false, t: 1, dest: 'none' }, { cardId: 'sol-ring', foil: true, t: 2, dest: 'none' });
+  a.element('#recentAddAllBtn').onclick();
+  a.element('#bulkDest').value = d.id;
+  a.element('#bulkGo').onclick();
+  assert.equal(d.cards.reduce((s, e) => s + e.qty, 0), 5);
+  assert.equal(a.state().collection.reduce((s, e) => s + e.qty, 0), 5);
 });
 
 test('review (Claude): a network error in printingByNumber is not remembered, so the next scan retries', async () => {

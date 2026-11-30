@@ -76,7 +76,7 @@ const defaultState = () => ({
   collection: [],     // {cardId, foil, qty, added, trade?} — trade: copies of this entry for trade (0..qty, key absent when 0)
   decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
   recent: [],         // {cardId, foil, t}
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false },
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -888,18 +888,26 @@ function setTrade(cardId, foil, n) {
 }
 
 /** A scan happened: log it in recent, and add to the chosen destination. */
+/** Settings → "When adding to a deck, also add to my collection": true when adding to dest should also add the
+    same copies to the collection (a deck destination only; adding to the collection itself is unchanged). */
+function alsoToCollection(dest) {
+  return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection';
+}
 function addScanned(card, { quiet } = {}) {
-  const foil = foilOn(), dest = state.settings.dest;
+  const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
   const entry = { cardId: card.id, foil, t: Date.now(), dest };
+  if (also) entry.alsoColl = true; // so Undo takes it out of the collection too
   state.recent.unshift(entry); state.recent = state.recent.slice(0, 300);
   if (dest !== 'none') addTo(dest, card.id, foil);
+  if (also) addTo('collection', card.id, foil);
   save(); renderRecent();
-  const msg = dest === 'none' ? `${card.name} — ${money(unitPrice(card, foil))}` : `Added ${card.name} to ${destLabel(dest)}`;
+  const msg = dest === 'none' ? `${card.name} — ${money(unitPrice(card, foil))}` : `Added ${card.name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`;
   if (!quiet || dest !== 'none') toast(msg, 'Undo', () => undoScan(entry));
 }
 function undoScan(entry) {
   const i = state.recent.indexOf(entry); if (i >= 0) state.recent.splice(i, 1);
   if (entry.dest !== 'none') removeFrom(entry.dest, entry.cardId, entry.foil);
+  if (entry.alsoColl) removeFrom('collection', entry.cardId, entry.foil);
   save(); renderAll();
 }
 
@@ -1093,7 +1101,9 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
     const id = $('#printSel').value, qty = Math.max(1, parseInt($('#addQty').value) || 1);
     const foil = $('#addFoil').checked, dest = destSel.value;
     addTo(dest, id, foil, qty, boardSel.value);
-    hideModal(); toast(`Added ${qty}× ${state.cards[id].name} to ${destLabel(dest)}`);
+    const also = alsoToCollection(dest);
+    if (also) addTo('collection', id, foil, qty);
+    hideModal(); toast(`Added ${qty}× ${state.cards[id].name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     renderAll(); afterAdd && afterAdd();
   };
   // For-trade steppers: setTrade, then update the number in place (the popup stays open) and re-render behind it
@@ -1479,6 +1489,8 @@ function openSettings() {
   const bytes = (localStorage.getItem(STORE_KEY) || '').length;
   showModal(`<h2>Settings & backup</h2>
     <label class="toggle"><input type="checkbox" id="setSound" ${state.settings.sound ? 'checked' : ''}> Beep when a card is recognized</label>
+    <label class="toggle"><input type="checkbox" id="setAlsoColl" ${state.settings.alsoCollection ? 'checked' : ''}> When adding to a deck, also add to my collection</label>
+    <p class="muted">Scans, Add in a card's popup, and “Add all to…” then put the same copies in your collection too, and Undo takes them out of both. Importing a deck list never does.</p>
     <label class="toggle"><input type="checkbox" id="setOldCards" ${state.settings.oldCards ? 'checked' : ''}> Scanning old cards (1993–2003)</label>
     <p class="muted">Auto-scan then also tries the old-card name reading on every frame. It's slower, so leave it off for newer cards. The shutter and Photo buttons always try it.</p>
     <p class="muted">“Exact printing” on the Scan tab also reads the set code / collector number at the bottom of newer cards (2015+) so the right version and price are picked. Turn it off for faster scanning.</p>
@@ -1499,6 +1511,7 @@ function openSettings() {
   }));
   $('#setSound').onchange = (e) => { state.settings.sound = e.target.checked; save(); };
   $('#setOldCards').onchange = (e) => { state.settings.oldCards = e.target.checked; save(); };
+  $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#bkExport').onclick = async () => {
     const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1623,8 +1636,9 @@ function init() {
     $('#bulkDest').onchange = (e) => handleNewDeckOption(e.target, (id) => ($('#bulkDest').innerHTML = destOptions(id || 'collection', { includeNone: false })));
     $('#bulkGo').onclick = () => {
       const dest = $('#bulkDest').value;
-      items.forEach((r) => { addTo(dest, r.cardId, r.foil); r.dest = dest; });
-      save(); hideModal(); renderAll(); toast(`Added ${items.length} cards to ${destLabel(dest)}`);
+      const also = alsoToCollection(dest);
+      items.forEach((r) => { addTo(dest, r.cardId, r.foil); r.dest = dest; if (also) { addTo('collection', r.cardId, r.foil); r.alsoColl = true; } });
+      save(); hideModal(); renderAll(); toast(`Added ${items.length} cards to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     };
   };
 
