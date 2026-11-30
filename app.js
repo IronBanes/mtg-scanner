@@ -1428,7 +1428,9 @@ function deckTotals(d) {
   return { cards, value, change };
 }
 function ownedCount(oracleId) {
-  return state.collection.filter((e) => state.cards[e.cardId]?.oracle_id === oracleId).reduce((s, e) => s + e.qty, 0);
+  // read like sharedContext: no identity, nothing owned; a quantity is a number
+  if (!oracleId) return 0;
+  return state.collection.filter((e) => state.cards[e.cardId]?.oracle_id === oracleId).reduce((s, e) => s + (Number(e.qty) || 0), 0);
 }
 
 // ---------------------------------------------------------------- cards shared across decks (release 17)
@@ -1438,12 +1440,12 @@ function ownedCount(oracleId) {
 function deckUses(oracleId, ctx = sharedContext()) {
   return ctx.uses.get(oracleId) || [];
 }
-/** One pass over every deck and the collection: oracle_id -> [{ deck, qty }] and oracle_id -> copies owned.
-    A render builds it once and passes it to deckUses / sharedShortage for every row, so a big collection
-    doesn't rescan every deck per row. */
 /** Basic lands ("Basic Land — Forest", "Basic Snow Land — Forest", Wastes): every deck runs them, so
     they're never short and the shared-card list and badges leave them out. */
 const isBasicLand = (type) => /^Basic\b[^—]*\bLand\b/.test(type || '');
+/** One pass over every deck and the collection: oracle_id -> [{ deck, qty }] and oracle_id -> copies owned.
+    A render builds it once and passes it to deckUses / sharedShortage for every row, so a big collection
+    doesn't rescan every deck per row. */
 function sharedContext() {
   const uses = new Map(), owned = new Map(), type = new Map();
   state.decks.forEach((d) => {
