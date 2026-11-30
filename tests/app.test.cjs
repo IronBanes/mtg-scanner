@@ -170,6 +170,209 @@ test('CSV quotes commas and escaped quotes and exports the selected finish price
   ]);
 });
 
+test('exportText writes Moxfield collection CSV: every cell quoted, exact printing, trade counts', () => {
+  const a = app();
+  a.call('cache', card('alela', { name: 'Alela, Artful Provocateur' }));
+  a.call('cache', card());
+  const csv = a.call('exportText', 'moxfield', [
+    { cardId: 'alela', qty: 2, foil: true, trade: 1 },
+    { cardId: 'sol-ring', qty: 1 },
+    { cardId: 'missing', qty: 5 },
+  ]);
+  const [head, foil, norm, ...rest] = csv.split('\r\n');
+  assert.equal(head, '"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number","Alter","Proxy","Purchase Price"');
+  assert.equal(foil, '"2","1","Alela, Artful Provocateur","c21","Near Mint","English","foil","","","263","False","False",""');
+  assert.equal(norm, '"1","0","Sol Ring","c21","Near Mint","English","","","","263","False","False",""');
+  assert.deepEqual(rest, [], 'a card not in the cache is skipped, like toCsv');
+});
+
+test('exportText writes Archidekt CSV: finish, condition, language, printing, board as Category', () => {
+  const a = app();
+  a.call('cache', card('alela', { name: 'Alela, Artful Provocateur' }));
+  a.call('cache', card('opt', { name: 'Opt', set: 'm21', set_name: 'Core Set 2021', collector_number: '71', rarity: 'common' }));
+  const csv = a.call('exportText', 'archidekt', [
+    { cardId: 'alela', qty: 2, foil: true, board: 'commander' },
+    { cardId: 'opt', qty: 3, board: 'side' },
+    { cardId: 'opt', qty: 1, board: 'maybe' },
+    { cardId: 'opt', qty: 4, board: 'main' },
+  ]);
+  const [head, cmd, side, maybe, main] = csv.split('\r\n');
+  assert.equal(head, 'Quantity,Name,Finish,Condition,Language,Edition Name,Edition Code,Scryfall ID,Collector Number,Category');
+  assert.equal(cmd, '2,"Alela, Artful Provocateur",Foil,NM,EN,Commander 2021,c21,alela,263,Commander');
+  assert.equal(side, '3,Opt,Normal,NM,EN,Core Set 2021,m21,opt,71,Sideboard');
+  assert.equal(maybe, '1,Opt,Normal,NM,EN,Core Set 2021,m21,opt,71,Maybeboard');
+  assert.equal(main, '4,Opt,Normal,NM,EN,Core Set 2021,m21,opt,71,'); // main deck has no Category
+});
+
+test('exportText writes ManaBox CSV: set code and name, collector number, rarity, quantity', () => {
+  const a = app();
+  a.call('cache', card('alela', { name: 'Alela, Artful Provocateur' }));
+  const csv = a.call('exportText', 'manabox', [
+    { cardId: 'alela', qty: 2, foil: true },
+    { cardId: 'alela', qty: 1 },
+  ]);
+  const [head, foil, norm, ...rest] = csv.split('\r\n');
+  assert.equal(head, 'Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency');
+  assert.equal(foil, '"Alela, Artful Provocateur",c21,Commander 2021,263,foil,uncommon,2,,alela,,false,false,near_mint,en,');
+  assert.equal(norm, '"Alela, Artful Provocateur",c21,Commander 2021,263,normal,uncommon,1,,alela,,false,false,near_mint,en,');
+  assert.deepEqual(rest, []);
+});
+
+test('exportText text list: printings and foil, grouped by board for a deck, plain for the collection', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', set: 'm21', set_name: 'Core Set 2021', collector_number: '71' }));
+  const deck = [
+    { cardId: 'sol-ring', qty: 1, board: 'commander' },
+    { cardId: 'opt', qty: 2, board: 'main' },
+    { cardId: 'opt', qty: 3, board: 'side', foil: true },
+    { cardId: 'sol-ring', qty: 4, board: 'maybe' },
+  ];
+  assert.equal(a.call('exportText', 'text', deck, { boards: true }),
+    'Commander\n1 Sol Ring (C21) 263\n\nDeck\n2 Opt (M21) 71\n\nSideboard\n3 Opt (M21) 71 *F*\n\nMaybeboard\n4 Sol Ring (C21) 263');
+  assert.equal(a.call('exportText', 'text', [{ cardId: 'sol-ring', qty: 2, foil: true }]), '2 Sol Ring (C21) 263 *F*');
+  assert.equal(a.call('exportText', 'text', []), '');
+});
+
+test('every export format imports back through parseList to the same cards', () => {
+  const a = app();
+  a.call('cache', card('alela', { name: 'Alela, Artful Provocateur' }));
+  a.call('cache', card('opt', { name: 'Opt', set: 'm21', set_name: 'Core Set 2021', collector_number: '71' }));
+  const deck = [
+    { cardId: 'alela', qty: 2, foil: true, board: 'commander' },
+    { cardId: 'opt', qty: 3, board: 'side' },
+    { cardId: 'opt', qty: 1, board: 'maybe' },
+    { cardId: 'opt', qty: 4, board: 'main' },
+  ];
+  const coll = [
+    { cardId: 'alela', qty: 2, foil: true, trade: 1 },
+    { cardId: 'opt', qty: 3 },
+  ];
+  const back = (format, entries, opts) => {
+    const items = a.call('parseList', a.call('exportText', format, entries, opts));
+    return json({
+      format: items.format,
+      items: items.map((x) => ({ qty: x.qty, name: x.name, set: x.set, cn: x.cn, foil: x.foil, board: x.board })),
+      trades: items.map((x) => x.trade || 0), // only Moxfield exports a trade count
+    });
+  };
+  const round = [
+    { qty: 2, name: 'Alela, Artful Provocateur', set: 'c21', cn: '263', foil: true, board: 'main' },
+    { qty: 3, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'main' },
+  ];
+  assert.deepEqual(back('moxfield', coll), { format: 'Moxfield', items: round, trades: [1, 0] });
+  assert.deepEqual(back('archidekt', deck), { format: 'Archidekt', items: [
+    { qty: 2, name: 'Alela, Artful Provocateur', set: 'c21', cn: '263', foil: true, board: 'commander' },
+    { qty: 3, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'side' },
+    { qty: 1, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'maybe' },
+    { qty: 4, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'main' },
+  ], trades: [0, 0, 0, 0] });
+  assert.deepEqual(back('manabox', coll), { format: 'ManaBox', items: round, trades: [0, 0] });
+  assert.deepEqual(back('text', deck, { boards: true }), { format: 'text', items: [ // regrouped Commander / Deck / Sideboard / Maybeboard
+    { qty: 2, name: 'Alela, Artful Provocateur', set: 'c21', cn: '263', foil: true, board: 'commander' },
+    { qty: 4, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'main' },
+    { qty: 3, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'side' },
+    { qty: 1, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'maybe' },
+  ], trades: [0, 0, 0, 0] });
+  assert.deepEqual(back('text', coll), { format: 'text', items: round, trades: [0, 0] }); // no board headings for a collection
+});
+
+test('parseList reads a Maybeboard heading (Moxfield and Archidekt text deck imports)', () => {
+  const a = app();
+  assert.deepEqual(json(a.call('parseList', 'Maybeboard\r\n1 Opt')), [
+    { qty: 1, name: 'Opt', set: '', cn: '', foil: false, board: 'maybe' },
+  ]);
+  for (const h of ['Maybe:', 'Maybe', 'Considering', 'Maybeboard:']) {
+    assert.equal(json(a.call('parseList', h + '\r\n1 Opt'))[0].board, 'maybe', h);
+  }
+  assert.equal(json(a.call('parseList', 'Deck\r\n1 Opt'))[0].board, 'main', 'a Deck heading switches back');
+});
+
+test('the deck Export chooser offers every format, names files after the app, and never saves', async () => {
+  const a = app();
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.call('addTo', d.id, 'sol-ring', true, 2, 'commander');
+  a.call('addTo', d.id, 'sol-ring', false, 3);
+  a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
+  a.call('renderDeckDetail');
+  a.flush();
+  const stored = a.stored.get(storageKey);
+  a.element('#deckCsv').onclick();
+  const modal = a.element('#modalBody').innerHTML;
+  assert.match(modal, /<h2>Export Burn<\/h2>/);
+  assert.deepEqual([...modal.matchAll(/data-exp="([^"]+)"/g)].map((m) => m[1]), ['csv', 'moxfield', 'archidekt', 'manabox', 'text']);
+  // Copy text list copies the deck's grouped text
+  a.eval('navigator.clipboard = { writeText: async (t) => { __copied = t; } }');
+  await a.element('#expText').onclick();
+  assert.ok(a.element('#modal').classList.contains('hidden'), 'the chooser closes after a choice');
+  assert.equal(a.eval('__copied'), a.call('exportText', 'text', d.cards.map((e) => ({ ...e })), { boards: true }));
+  // a CSV choice hands saveFile a "<name> - <App>.csv" file of that format's text
+  a.eval('saveFile = async (fname, text) => { __saved = { fname, text }; }');
+  a.element('#deckCsv').onclick();
+  await a.element('#expMoxfield').onclick();
+  assert.deepEqual(json(a.eval('__saved')), { fname: 'Burn - Moxfield.csv', text: a.call('exportText', 'moxfield', d.cards.map((e) => ({ ...e }))) });
+  // the spreadsheet CSV keeps its own name and header
+  a.element('#deckCsv').onclick();
+  await a.element('#expCsv').onclick();
+  assert.equal(a.eval('__saved.fname'), 'Burn.csv');
+  assert.equal(a.eval('__saved.text'), a.call('toCsv', d.cards.map((e) => ({ ...e }))));
+  a.flush();
+  assert.equal(a.stored.get(storageKey), stored, 'exporting only reads: no save()');
+});
+
+test('the collection Export chooser: Collection files, trade counts along, empty says so', async () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  a.call('setTrade', 'sol-ring', false, 1);
+  a.flush();
+  const stored = a.stored.get(storageKey);
+  a.element('#collCsvBtn').onclick();
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Export Collection<\/h2>/);
+  a.eval('saveFile = async (fname, text, type) => { __saved = { fname, text, type }; }');
+  await a.element('#expManabox').onclick();
+  assert.equal(a.eval('__saved.fname'), 'Collection - ManaBox.csv');
+  assert.deepEqual(json(a.call('parseList', a.eval('__saved.text'))).map((x) => x.trade), [undefined], 'no trade column to read back');
+  a.flush();
+  assert.equal(a.stored.get(storageKey), stored);
+});
+
+test('review (Sonnet): an empty deck exports nothing — no header-only files — and says so', async () => {
+  const a = app();
+  const d = a.call('createDeck', 'Empty');
+  a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
+  a.call('renderDeckDetail');
+  a.element('#deckCsv').onclick();
+  assert.equal([...a.element('#modalBody').innerHTML.matchAll(/data-exp=/g)].length, 5, 'the buttons are still there');
+  a.eval('saveFile = async (fname, text) => { __saved = { fname, text }; }');
+  a.eval('navigator.clipboard = { writeText: async (t) => { __copied = t; } }');
+  for (const id of ['#expMoxfield', '#expCsv', '#expText']) {
+    a.element('#deckCsv').onclick();
+    await a.element(id).onclick();
+    assert.match(a.element('#toast').innerHTML, /Nothing to export/);
+  }
+  assert.equal(a.eval('typeof __saved'), 'undefined', 'no file saved');
+  assert.equal(a.eval('typeof __copied'), 'undefined', 'nothing copied');
+});
+
+test('review (Sonnet): odd collector numbers and board-less entries survive the text list round trip', () => {
+  const a = app();
+  a.call('cache', card('a', { name: 'Alpha Card', set: 'sld', collector_number: '1†' }));
+  a.call('cache', card('b', { name: 'Beta Card', set: 'c21', collector_number: '1.5' }));
+  a.call('cache', card('c', { name: 'Gamma Card', set: 'plst', collector_number: 'ELD-123' }));
+  const text = a.call('exportText', 'text', [
+    { cardId: 'a', qty: 1, foil: false, board: 'main' },
+    { cardId: 'b', qty: 2, foil: true },
+    { cardId: 'c', qty: 1, foil: false, board: 'side' },
+  ], { boards: true });
+  assert.deepEqual(json(a.call('parseList', text)).map(({ qty, name, set, cn, foil, board }) => [qty, name, set, cn, foil, board]), [
+    [1, 'Alpha Card', 'sld', '1†', false, 'main'],
+    [2, 'Beta Card', 'c21', '1.5', true, 'main'],
+    [1, 'Gamma Card', 'plst', 'ELD-123', false, 'side'],
+  ]);
+});
+
 test('plain list parser respects board headings, SB prefixes, and printing annotations', () => {
   const a = app();
   const input = '// deck notes\r\nCommander:\r\nAlela, Artful Provocateur\r\nDeck\r\n2x Sol Ring (C21) 263 *F*\r\nSB: 3 Opt\r\nSideboard\r\nNegate (foil)';

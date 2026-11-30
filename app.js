@@ -1454,7 +1454,7 @@ function renderDeckDetail() {
     <div class="row gap wrap">
       <button class="btn small primary" id="deckAdd">Add card</button>
       <button class="btn small" id="deckScan">Scan into deck</button>
-      <button class="btn small" id="deckCsv">Export CSV</button>
+      <button class="btn small" id="deckCsv">Export</button>
       <button class="btn small" id="deckText">Copy for Untap</button>
       <button class="btn small" id="deckShop">Shopping list</button>
       <button class="btn small ghost" id="deckImport">Import list</button>
@@ -1479,7 +1479,7 @@ function renderDeckDetail() {
   $('#deckBack').onclick = () => { openDeckId = null; if (insights) deckTabFor = null; renderDecks(); };
   $('#deckAdd').onclick = () => { setView('search'); state.settings.searchDest = d.id; $('#searchInput').focus(); toast(`Tap a card, then Add → ${d.name}`); };
   $('#deckScan').onclick = () => { state.settings.dest = d.id; save(); renderDestSelect(); setView('scan'); };
-  $('#deckCsv').onclick = () => downloadCsv(d.name, d.cards.map((e) => ({ ...e })));
+  $('#deckCsv').onclick = () => openExport(d.name, d.cards.map((e) => ({ ...e })), { deck: true });
   $('#deckText').onclick = () => copyText(deckText(d), 'Deck list copied — paste it into Untap’s deck import');
   $('#deckShop').onclick = () => showShoppingList(d);
   $('#deckImport').onclick = () => importDialog(d.id);
@@ -1535,15 +1535,72 @@ function toCsv(entries) {
   });
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
-async function downloadCsv(name, entries) {
-  const csv = toCsv(entries);
-  const fname = (name.replace(/[^\w\- ]+/g, '').trim() || 'cards') + '.csv';
-  const file = new File([csv], fname, { type: 'text/csv' });
+/** Another app's export format — 'moxfield', 'archidekt', 'manabox' or 'text' — as the file's text.
+    entries are deck cards ({ board }) or collection entries ({ trade? }); a card not in the cache is
+    skipped, like toCsv. boards: the entries are a deck's, so the text list groups them by board. */
+function exportText(format, entries, { boards } = {}) {
+  const rows = entries.filter((e) => state.cards[e.cardId]);
+  if (format === 'text') {
+    const line = (e) => {
+      const c = state.cards[e.cardId];
+      return `${e.qty ?? 1} ${c.name} (${c.set.toUpperCase()})${c.cn ? ' ' + c.cn : ''}${e.foil ? ' *F*' : ''}`;
+    };
+    if (!boards) return rows.map(line).join('\n'); // a collection has no board headings
+    const groups = [['Commander', 'commander'], ['Deck', 'main'], ['Sideboard', 'side'], ['Maybeboard', 'maybe']]
+      // an entry with no (or an unknown) board counts as main, as the importer reads it
+      .map(([head, b]) => [head, rows.filter((e) => (['commander', 'side', 'maybe'].includes(e.board) ? e.board : 'main') === b).map(line)])
+      .filter(([, lines]) => lines.length);
+    return groups.map(([head, lines]) => [head, ...lines].join('\n')).join('\n\n');
+  }
+  const moxQuote = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const cell = format === 'moxfield' ? moxQuote : csvCell; // Moxfield quotes every cell, even the header
+  const head = {
+    moxfield: ['Count', 'Tradelist Count', 'Name', 'Edition', 'Condition', 'Language', 'Foil', 'Tags', 'Last Modified', 'Collector Number', 'Alter', 'Proxy', 'Purchase Price'],
+    archidekt: ['Quantity', 'Name', 'Finish', 'Condition', 'Language', 'Edition Name', 'Edition Code', 'Scryfall ID', 'Collector Number', 'Category'],
+    manabox: ['Name', 'Set code', 'Set name', 'Collector number', 'Foil', 'Rarity', 'Quantity', 'ManaBox ID', 'Scryfall ID', 'Purchase price', 'Misprint', 'Altered', 'Condition', 'Language', 'Purchase price currency'],
+  }[format];
+  const row = { // one entry → the format's cells; exact printing: set code + collector number (+ Scryfall ID)
+    moxfield: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, e.trade || 0, c.name, c.set, 'Near Mint', 'English', e.foil ? 'foil' : '', '', '', c.cn, 'False', 'False', '']; },
+    archidekt: (e) => { const c = state.cards[e.cardId]; return [e.qty ?? 1, c.name, e.foil ? 'Foil' : 'Normal', 'NM', 'EN', c.set_name, c.set, c.id, c.cn, { commander: 'Commander', side: 'Sideboard', maybe: 'Maybeboard' }[e.board] || '']; },
+    manabox: (e) => { const c = state.cards[e.cardId]; return [c.name, c.set, c.set_name, c.cn, e.foil ? 'foil' : 'normal', c.rarity, e.qty ?? 1, '', c.id, '', 'false', 'false', 'near_mint', 'en', '']; },
+  }[format];
+  return [head, ...rows.map(row)].map((r) => r.map(cell).join(',')).join('\r\n');
+}
+const fileBase = (name) => name.replace(/[^\w\- ]+/g, '').trim() || 'cards';
+/** Share the file (a phone's share sheet) or download it: the one path every CSV export takes. */
+async function saveFile(fname, text, type = 'text/csv') {
+  const file = new File([text], fname, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: fname }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function downloadCsv(name, entries) { await saveFile(fileBase(name) + '.csv', toCsv(entries)); }
+/** The Export chooser's formats, in button order: key, label, one-line hint. */
+const EXPORTS = [
+  ['csv', 'Spreadsheet CSV', 'Every field and prices'],
+  ['moxfield', 'Moxfield', 'For Moxfield’s collection import'],
+  ['archidekt', 'Archidekt', 'For Archidekt’s import, with the board as Category'],
+  ['manabox', 'ManaBox', 'For ManaBox’s CSV import'],
+  ['text', 'Copy text list', 'Paste into Moxfield’s or Archidekt’s deck import'],
+];
+/** "Export CSV" grew into a chooser: which app is this list for? */
+function openExport(name, entries, { deck } = {}) {
+  const expId = (k) => 'exp' + k[0].toUpperCase() + k.slice(1);
+  showModal(`<h2>Export ${esc(name)}</h2>${EXPORTS.map(([k, label, hint]) => `
+    <button class="btn export-btn" id="${expId(k)}" data-exp="${k}"><span>${label}</span><small>${hint}</small></button>`).join('')}`);
+  EXPORTS.forEach(([k]) => ($('#' + expId(k)).onclick = async () => {
+    hideModal();
+    if (!entries.some((e) => state.cards[e.cardId])) return toast('Nothing to export'); // no header-only files
+    if (k === 'csv') return downloadCsv(name, entries);
+    if (k === 'text') {
+      const text = exportText('text', entries, { boards: deck });
+      return text ? copyText(text, 'Copied — paste it into your deck import') : toast('Nothing to export');
+    }
+    const app = { moxfield: 'Moxfield', archidekt: 'Archidekt', manabox: 'ManaBox' }[k];
+    await saveFile(`${fileBase(name)} - ${app}.csv`, exportText(k, entries));
+  }));
 }
 function deckText(d) {
   const line = (e) => `${e.qty} ${state.cards[e.cardId].name}`;
@@ -1624,6 +1681,7 @@ function parseList(text) {
     }
     if (/^(sideboard|side ?board:?|sb:?)$/i.test(l)) { board = 'side'; return; }
     if (/^(commander|commanders):?$/i.test(l)) { board = 'commander'; return; }
+    if (/^(maybeboard|maybe|considering):?$/i.test(l)) { board = 'maybe'; return; }
     if (/^(deck|main ?deck|mainboard):?$/i.test(l)) { board = 'main'; return; }
     if (/^(\/\/|#)/.test(l)) return;
     if (csvCols) {
@@ -1662,7 +1720,8 @@ function parseList(text) {
     const foil = /\*F\*|\*E\*|\(foil\)/i.test(rest); rest = rest.replace(/\*F\*|\*E\*|\(foil\)/gi, '').trim();
     // Moxfield/Archidekt "copy as text": *E* is etched, and their trailing [Category] / ^tag,#color^ annotations
     rest = rest.replace(/(?:\s*\[[^\]\n]*\]|\s*\^[^^\n]*\^)+\s*$/, '').trim();
-    const pm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([\w\-★]+)?\s*$/);
+    // collector numbers: 263, 263a, ★, ELD-123, 1.5, 1† — any run without spaces or parentheses
+    const pm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([^\s()]+)?\s*$/);
     const item = pm ? { qty, name: pm[1], set: pm[2].toLowerCase(), cn: pm[3] || '', foil, board } : { qty, name: rest, set: '', cn: '', foil, board };
     if (/^SB:/i.test(l)) item.board = 'side';
     out.push(item);
@@ -1949,7 +2008,7 @@ function init() {
   $('#collFilter').oninput = renderCollection;
   $('#collSort').onchange = renderCollection;
   $('#collRefreshBtn').onclick = () => doRefresh(state.collection.map((e) => e.cardId));
-  $('#collCsvBtn').onclick = () => downloadCsv('mtg-collection', state.collection);
+  $('#collCsvBtn').onclick = () => openExport('Collection', state.collection);
   $('#collImportBtn').onclick = () => importDialog('collection');
   $('#tradeCopy').onclick = () => copyText(tradeText(), 'Trade list copied');
   $('#tradeCsv').onclick = () => downloadCsv('mtg-trade-binder', tradeEntries().map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade })));
@@ -1980,4 +2039,4 @@ function init() {
 init();
 
 // exposed for testing in the console
-window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, synergyTags, SYNERGY_RULES, state: () => state };
+window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, exportText, synergyTags, SYNERGY_RULES, state: () => state };
