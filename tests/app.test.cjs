@@ -2828,3 +2828,37 @@ test('review (Sonnet): a maybe-board row gets no shared badge (the maybe board i
   a.call('renderDeckDetail');
   assert.match(a.element('#deckDetail').innerHTML, /badge shared[^"]*" title="[^"]*">2 decks</);
 });
+
+test('review (Sonnet): price bounds take comma decimals, unpriced cards stay out of a range, trade view values trade copies', () => {
+  const a = app();
+  assert.deepEqual([a.call('priceBound', '1,50'), a.call('priceBound', ' 2 '), a.call('priceBound', ''), a.call('priceBound', 'abc')], [1.5, 2, null, null]);
+  a.call('cache', card());
+  a.call('cache', card('free', { name: 'Unpriced', oracle_id: 'free-o', prices: { usd: null, usd_foil: null } }));
+  const sol = { cardId: 'sol-ring', foil: false, qty: 1 }, free = { cardId: 'free', foil: false, qty: 1 };
+  const base = { colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' };
+  assert.equal(a.call('matchesCollFilters', sol, a.state().cards['sol-ring'], { ...base, min: '2,5' }), true, '$2.50 >= 2,5');
+  assert.equal(a.call('matchesCollFilters', free, a.state().cards.free, { ...base, max: '5' }), false, 'no price is not "under $5"');
+  assert.equal(a.call('matchesCollFilters', free, a.state().cards.free, base), true, 'no bound: unpriced cards still show');
+  a.call('addTo', 'collection', 'sol-ring', false, 4);
+  a.call('setTrade', 'sol-ring', false, 1);
+  a.state().settings.tradeOnly = true;
+  a.element('#collFilter').value = 'sol';
+  a.call('renderCollection');
+  assert.equal(a.element('#collShown').textContent, 'Showing 1 of 1 · $2.50', 'one copy for trade, not all four');
+});
+
+test('review (Sonnet): the open panel keeps its Set list current; the search box matches one field at a time', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-o', set: 'xln', set_name: 'Ixalan', type_line: 'Instant' }));
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.element('#collFilters').classList.add('hidden'); // closed, as index.html starts it
+  a.element('#collFiltersBtn').onclick(); // open the panel
+  assert.ok(!a.element('#fSet').innerHTML.includes('xln'));
+  a.call('addTo', 'collection', 'opt', false);
+  a.call('renderCollection');
+  assert.match(a.element('#fSet').innerHTML, /value="xln"/, 'a set added while the panel is open appears');
+  a.element('#collFilter').value = 'antixl'; // the end of "Instant" + the start of "Ixalan"
+  a.call('renderCollection');
+  assert.match(a.element('#collList').innerHTML, /Nothing matches/);
+});

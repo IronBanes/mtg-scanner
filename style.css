@@ -77,6 +77,7 @@ textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-
    the selects two per line, the price boxes side by side and Clear last — no horizontal scroll */
 .filters { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .filters .chips { margin-bottom: 10px; }
+.filters-cap { margin: 0 0 6px; font-size: 12px; } /* "Color identity" over the chips */
 .filters .chip { display: inline-flex; align-items: center; min-height: 36px; cursor: pointer; } /* phone-tap tall */
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 #collSort { flex: 0 1 auto; min-width: 0; max-width: 38%; } /* the Filters button fits on the row at 375px */

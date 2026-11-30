@@ -1430,10 +1430,19 @@ function matchesCollFilters(entry, card, f = collFilters) {
   if (f.set && card.set !== f.set) return false;
   if (f.finish && (f.finish === 'foil') !== !!entry.foil) return false;
   const price = unitPrice(card, entry.foil);
-  const min = Number(String(f.min).trim()), max = Number(String(f.max).trim());
-  if (String(f.min).trim() !== '' && !Number.isNaN(min) && price < min) return false;
-  if (String(f.max).trim() !== '' && !Number.isNaN(max) && price > max) return false;
+  const min = priceBound(f.min), max = priceBound(f.max);
+  if ((min !== null || max !== null) && !price) return false; // no price: it can't be placed in a range
+  if (min !== null && price < min) return false;
+  if (max !== null && price > max) return false;
   return true;
+}
+/** A Min $ / Max $ box as a number, or null for no limit (blank or not a number). A comma decimal
+    ("1,50", as some phones type it) reads as a point. */
+function priceBound(v) {
+  const t = String(v ?? '').trim().replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isNaN(n) ? null : n;
 }
 /** How many of the seven filters are set (the color chips count as one) — the Filters label. */
 function activeFilterCount(f = collFilters) {
@@ -1446,26 +1455,33 @@ function updateCollFiltersBtn() {
   btn.textContent = n ? `Filters (${n})` : 'Filters';
   btn.setAttribute?.('aria-expanded', btn.ariaExpanded = String(!$('#collFilters').classList.contains('hidden')));
 }
+/** The Set select's options: every set in the collection by name, plus the chosen set when it has
+    left the collection (kept until cleared, so results don't silently change). */
+function collSetOptions(f = collFilters) {
+  const sets = new Map(); // set code -> set name
+  state.collection.forEach((e) => { const c = state.cards[e.cardId]; if (c && !sets.has(c.set)) sets.set(c.set, c.set_name); });
+  if (f.set && !sets.has(f.set)) {
+    const any = Object.values(state.cards).find((c) => c.set === f.set);
+    sets.set(f.set, any ? any.set_name : f.set);
+  }
+  return '<option value="">Any set</option>' + [...sets.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])))
+    .map(([code, name]) => `<option value="${esc(code)}"${f.set === code ? ' selected' : ''}>${esc(code.toUpperCase())} — ${esc(name)}</option>`).join('');
+}
 /** Fill the Filters panel: color chips in one wrapping row, the selects two per line, the price
     boxes side by side and Clear at the end. Rebuilt only when opened or cleared, so typing in a
     price box never loses focus. */
 function renderCollFilters() {
   const f = collFilters;
-  const sets = new Map(); // set code -> set name, every printing in the collection
-  state.collection.forEach((e) => { const c = state.cards[e.cardId]; if (c && !sets.has(c.set)) sets.set(c.set, c.set_name); });
-  if (f.set && !sets.has(f.set)) { // the chosen set can leave the collection: keep it listed until cleared
-    const any = Object.values(state.cards).find((c) => c.set === f.set);
-    sets.set(f.set, any ? any.set_name : f.set);
-  }
   const sel = (on) => (on ? ' selected' : '');
   $('#collFilters').innerHTML = `
+    <p class="muted filters-cap">Color identity</p>
     <div class="chips">${COLL_COLORS.map(([k, label]) => `<button type="button" class="chip${f.colors.includes(k) ? ' on' : ''}" data-color="${k}" aria-pressed="${f.colors.includes(k) ? 'true' : 'false'}">${label}</button>`).join('')}</div>
     <div class="form-grid">
       <label class="field"><span>Type</span><select id="fType"><option value="">Any type</option>${COLL_TYPES.map((t) => `<option value="${t}"${sel(f.type === t)}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>Rarity</span><select id="fRarity"><option value="">Any rarity</option>${COLL_RARITIES.map(([k, label]) => `<option value="${k}"${sel(f.rarity === k)}>${label}</option>`).join('')}</select></label>
-      <label class="field"><span>Set</span><select id="fSet"><option value="">Any set</option>${[...sets.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(([code, name]) => `<option value="${esc(code)}"${sel(f.set === code)}>${esc(code.toUpperCase())} — ${esc(name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Set</span><select id="fSet">${collSetOptions()}</select></label>
       <label class="field"><span>Finish</span><select id="fFinish">${COLL_FINISHES.map(([k, label]) => `<option value="${k}"${sel(f.finish === k)}>${label}</option>`).join('')}</select></label>
-      <label class="field"><span>Price</span><div class="row gap"><input type="number" class="grow" id="fMin" inputmode="decimal" placeholder="Min $" value="${esc(f.min)}"><input type="number" class="grow" id="fMax" inputmode="decimal" placeholder="Max $" value="${esc(f.max)}"></div></label>
+      <label class="field"><span>Price</span><div class="row gap"><input type="text" class="grow" id="fMin" inputmode="decimal" placeholder="Min $" value="${esc(f.min)}"><input type="text" class="grow" id="fMax" inputmode="decimal" placeholder="Max $" value="${esc(f.max)}"></div></label>
       <button type="button" class="btn small ghost" id="fClear">Clear filters</button>
     </div>`;
   $$('#collFilters [data-color]').forEach((b) => (b.onclick = () => { // toggle the chip in place, no rebuild
@@ -1492,7 +1508,8 @@ function renderCollection() {
   const f = norm($('#collFilter').value), sort = $('#collSort').value;
   const C = (e) => state.cards[e.cardId];
   const inView = state.collection.filter((e) => C(e) && (!tradeOnly || e.trade > 0)); // before the text box and filters
-  const text = (e) => !f || norm(C(e).name + C(e).type + C(e).set_name + C(e).set).includes(f); // also finds the set name and code
+  // name, type, set name or set code: each on its own, so a query can't match across two of them
+  const text = (e) => !f || [C(e).name, C(e).type, C(e).set_name, C(e).set].some((v) => norm(v).includes(f));
   let list = inView.filter((e) => text(e) && matchesCollFilters(e, C(e)));
   if (sort === 'name') list.sort((a, b) => C(a).name.localeCompare(C(b).name));
   else if (sort === 'price') list.sort((a, b) => unitPrice(C(b), b.foil) * b.qty - unitPrice(C(a), a.foil) * a.qty);
@@ -1507,7 +1524,11 @@ function renderCollection() {
   else if (sort === 'qty') list.sort((a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0) || C(a).name.localeCompare(C(b).name));
   else list.sort((a, b) => (b.added || 0) - (a.added || 0));
   const ctx = sharedContext(); // once per render, not per row
-  const shown = list.reduce((s, e) => s + unitPrice(C(e), e.foil) * e.qty, 0); // the value of the shown copies
+  // the value of the shown copies: in trade view, the copies for trade (as the stats above count them)
+  const shown = list.reduce((s, e) => s + unitPrice(C(e), e.foil) * (tradeOnly ? e.trade || 0 : e.qty), 0);
+  // the open panel's Set list follows the collection (a scan or import can add a set); the rest isn't
+  // rebuilt, so a price box being typed in keeps its focus
+  if (!$('#collFilters').classList.contains('hidden') && $('#fSet')) $('#fSet').innerHTML = collSetOptions();
   // the summary sits above the list (a <p> can't live inside the <ul>), hidden when nothing filters
   const filtering = !!(f || activeFilterCount());
   $('#collShown').textContent = filtering ? `Showing ${list.length} of ${inView.length} · ${money(shown)}` : '';
