@@ -62,6 +62,9 @@ textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 8px; min-height: 38px; }
 .btn.big { padding: 14px 24px; font-size: 17px; }
 .btn:disabled { opacity: .5; }
+/* the Export chooser: full-width stacked buttons, label over a small muted hint, phone-tap tall */
+.export-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-height: 44px; margin-bottom: 8px; text-align: left; white-space: normal; }
+.export-btn small { font-size: 12px; color: var(--muted); font-weight: 400; }
 .icon-btn { background: none; border: 0; font-size: 22px; padding: 4px 8px; cursor: pointer; color: var(--muted); }
 
 .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
