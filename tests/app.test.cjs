@@ -14,11 +14,11 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
-  assert.equal(data.schema, 1);
+  assert.equal(data.schema, 2);
   assert.equal(data.collection[0].qty, 3);
   assert.deepEqual(Object.keys(data.cards).sort(), ['decked', 'owned', 'scanned']);
   assert.ok(a.state().cards.unused);
@@ -42,7 +42,7 @@ for (const [label, raw] of [
 }
 
 test('a newer save can be read but cannot be overwritten by an older app', () => {
-  const raw = JSON.stringify(saved({ schema: 2, collection: [{ cardId: 'sol-ring', qty: 3 }] }));
+  const raw = JSON.stringify(saved({ schema: 3, collection: [{ cardId: 'sol-ring', qty: 3 }] }));
   const a = app({ raw });
   assert.equal(a.state().collection[0].qty, 3);
   a.call('addTo', 'collection', 'sol-ring', false);
@@ -163,7 +163,8 @@ test('CSV quotes commas and escaped quotes and exports the selected finish price
   const csv = a.call('toCsv', [{ cardId: 'alela', qty: 2, foil: true, board: 'side' }, { cardId: 'missing' }]);
   const [header, row, ...rest] = csv.split('\r\n');
   assert.match(header, /^Count,Name,Edition,Set Code,Collector Number,Foil,Board,/);
-  assert.equal(row, '2,"Alela, Artful Provocateur","Set ""One""",C21,263,foil,side,uncommon,Artifact,5.00,10.00,alela');
+  // release 19: Condition and Language columns at the end, blank for a deck card
+  assert.equal(row, '2,"Alela, Artful Provocateur","Set ""One""",C21,263,foil,side,uncommon,Artifact,5.00,10.00,alela,,');
   assert.deepEqual(rest, []);
   assert.deepEqual(json(a.call('parseList', csv)), [
     { qty: 2, name: 'Alela, Artful Provocateur', set: 'c21', cn: '263', foil: true, board: 'side' },
@@ -1376,8 +1377,8 @@ test('the deck shopping-list modal copies a store-ready list and exports only th
   const csv = a.call('toCsv', a.call('shoppingList', d).map((r) => ({ cardId: r.cardId, qty: r.missing, foil: r.foil })));
   const [head, optRow, solRow] = csv.split('\r\n');
   assert.equal(head.split(',')[0], 'Count');
-  assert.equal(optRow, '1,Opt,Commander 2021,C21,263,foil,,uncommon,Artifact,0.75,0.75,opt'); // no board in a shopping row
-  assert.equal(solRow, '2,Sol Ring,Commander 2021,C21,263,,,uncommon,Artifact,2.50,5.00,sol-ring');
+  assert.equal(optRow, '1,Opt,Commander 2021,C21,263,foil,,uncommon,Artifact,0.75,0.75,opt,,'); // no board (or condition) in a shopping row
+  assert.equal(solRow, '2,Sol Ring,Commander 2021,C21,263,,,uncommon,Artifact,2.50,5.00,sol-ring,,');
 });
 
 test('a sticky toast has no auto-hide timer and comes back after a normal toast', () => {
@@ -1677,7 +1678,7 @@ test('a legacy save with no prev loads, renders and saves without adding one', (
     recent: [{ cardId: 'sol-ring', foil: false, t: 1 }],
   }));
   const a = app({ raw: legacy });
-  assert.equal(a.state().schema, 1);
+  assert.equal(a.state().schema, 2);
   a.call('renderAll');
   assert.match(a.element('#collStats').innerHTML, /Total value/);
   assert.ok(!a.element('#collStats').innerHTML.includes('chg'), 'no change line without prev');
@@ -1685,7 +1686,7 @@ test('a legacy save with no prev loads, renders and saves without adding one', (
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
   assert.equal(data.collection[0].qty, 3);
-  assert.equal(data.schema, 1);
+  assert.equal(data.schema, 2);
   for (const c of Object.values(data.cards)) assert.ok(!('prev' in c), 'no prev added to saved cards');
   // a save that already has prev loads it and works (the field is additive, same schema)
   const b = app({ raw: JSON.stringify(saved({
@@ -1896,16 +1897,18 @@ test('collection rows badge the trade count by the card name', () => {
 test('the card popup stepper marks copies for trade without closing the popup', async () => {
   const num = () => ({ textContent: '' });
   const normal = num(), foil = num();
-  const step = (trade, f, n) => ({ dataset: { trade: String(trade), foil: f ? '1' : '0' }, parentElement: { querySelector: () => n } });
+  // release 19: rows are numbered copies (data-i into copiesOf: the normal copy first, then the foil one)
+  const step = (trade, f, n) => ({ dataset: { trade: String(trade), i: f ? '1' : '0' }, parentElement: { querySelector: () => n } });
   const buttons = [step(-1, false, normal), step(1, false, normal), step(-1, true, foil), step(1, true, foil)];
-  const a = app({ route: () => ok(card()), all: { '[data-trade]': buttons } });
+  const a = app({ route: () => ok(card()), all: { '#copiesBlock [data-trade]': buttons } });
   a.call('cache', card());
   a.call('addTo', 'collection', 'sol-ring', false, 2);
   a.call('addTo', 'collection', 'sol-ring', true, 1);
   await a.call('openCard', 'sol-ring');
   const modal = () => a.element('#modalBody').innerHTML;
+  assert.match(modal(), /Your copies/);
   assert.match(modal(), /For trade/);
-  assert.ok(modal().includes('own 2') && modal().includes('own 1'), 'one row per owned finish');
+  assert.ok(modal().includes('own 2') && modal().includes('own 1'), 'one row per owned copy');
   assert.ok(modal().includes('data-trade="-1"') && modal().includes('data-trade="1"'), 'a −/+ stepper per row');
   const entry = (f) => a.state().collection.find((e) => !!e.foil === f);
   buttons[1].onclick(); // + normal → 1
@@ -1948,13 +1951,18 @@ test('tradeText and the trade CSV put one line per trade entry, Count = trade', 
   // the button maps entries the same way: Count is the trade count, columns unchanged
   const csv = a.call('toCsv', a.call('tradeEntries').map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade })));
   const [head, signetRow, solRow] = csv.split('\r\n');
-  assert.equal(head, 'Count,Name,Edition,Set Code,Collector Number,Foil,Board,Rarity,Type,Price (USD),Total (USD),Scryfall ID');
-  assert.equal(signetRow, '2,Arcane Signet,Commander 2021,C21,263,,,uncommon,Artifact,2.25,4.50,signet');
-  assert.equal(solRow, '1,Sol Ring,Commander 2021,C21,263,foil,,uncommon,Artifact,5.00,5.00,sol-ring');
+  assert.equal(head, 'Count,Name,Edition,Set Code,Collector Number,Foil,Board,Rarity,Type,Price (USD),Total (USD),Scryfall ID,Condition,Language');
+  assert.equal(signetRow, '2,Arcane Signet,Commander 2021,C21,263,,,uncommon,Artifact,2.25,4.50,signet,,');
+  assert.equal(solRow, '1,Sol Ring,Commander 2021,C21,263,foil,,uncommon,Artifact,5.00,5.00,sol-ring,,');
   // the full collection CSV is unchanged: Count is owned qty, no trade column
   const [, foilRow, plainRow] = a.call('toCsv', a.state().collection).split('\r\n');
-  assert.equal(foilRow, '2,Sol Ring,Commander 2021,C21,263,foil,,uncommon,Artifact,5.00,10.00,sol-ring');
-  assert.equal(plainRow, '3,Arcane Signet,Commander 2021,C21,263,,,uncommon,Artifact,2.25,6.75,signet');
+  // a collection copy's condition and language ride along (release 19)
+  assert.equal(foilRow, '2,Sol Ring,Commander 2021,C21,263,foil,,uncommon,Artifact,5.00,10.00,sol-ring,NM,English');
+  assert.equal(plainRow, '3,Arcane Signet,Commander 2021,C21,263,,,uncommon,Artifact,2.25,6.75,signet,NM,English');
+  // the trade CSV button keeps each copy's condition and language too
+  a.eval('__saved = null; downloadCsv = (name, entries) => { __saved = toCsv(entries); }');
+  a.element('#tradeCsv').onclick();
+  assert.match(a.eval('__saved').split('\r\n')[1], /,signet,NM,English$/);
 });
 
 // ---------------------------------------------------------------- collection filters and sorts (release 18)
@@ -2071,9 +2079,9 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   a.call('renderCollection');
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
-  assert.equal(data.schema, 1);
+  assert.equal(data.schema, 2);
   assert.ok(!('filters' in data) && !('filters' in data.settings), 'no filter keys are saved');
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' });
   a.eval('collFilters.colors = []; collFilters.min = ""');
 });
 
@@ -2143,7 +2151,7 @@ test('the Filters panel: open it, chips toggle aria-pressed, Clear resets, the b
   assert.equal(btn.textContent, 'Filters (5)');
 
   a.element('#fClear').onclick();
-  assert.equal(a.eval('JSON.stringify(collFilters)'), JSON.stringify({ colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' }));
+  assert.equal(a.eval('JSON.stringify(collFilters)'), JSON.stringify({ colors: [], type: '', rarity: '', set: '', finish: '', cond: '', lang: '', min: '', max: '' }));
   assert.equal(btn.textContent, 'Filters');
   assert.deepEqual(ids(), ['elf', 'sol-ring', 'sol-ring']);
   assert.equal(foils(), 1, 'both finishes are back');
@@ -2232,7 +2240,7 @@ test('a legacy save with no trade and no tradeOnly loads, renders and saves with
     recent: [{ cardId: 'sol-ring', foil: false, t: 1 }],
   }));
   const a = app({ raw: legacy });
-  assert.equal(a.state().schema, 1);
+  assert.equal(a.state().schema, 2);
   assert.ok(!a.state().settings.tradeOnly, 'tradeOnly defaults off');
   a.call('renderAll');
   assert.match(a.element('#collStats').innerHTML, /Total value/);
@@ -2240,8 +2248,9 @@ test('a legacy save with no trade and no tradeOnly loads, renders and saves with
   a.call('addTo', 'collection', 'sol-ring', false, 1);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
-  assert.equal(data.schema, 1);
-  assert.deepEqual(data.collection, [{ cardId: 'sol-ring', qty: 3, foil: false, added: 1 }]);
+  assert.equal(data.schema, 2);
+  // release 19's migration gives the old copy a condition and language (Near Mint, English)
+  assert.deepEqual(data.collection, [{ cardId: 'sol-ring', qty: 3, foil: false, added: 1, cond: 'NM', lang: 'en' }]);
   assert.ok(!('trade' in data.collection[0]), 'no trade key appears on old entries');
   // a save that already has trade and tradeOnly loads and works (additive fields, same schema)
   const b = app({ raw: JSON.stringify(saved({
@@ -2873,4 +2882,194 @@ test('review (CodeRabbit): the search box keeps digits, so a set code like c21 f
   a.element('#collFilter').value = 'C21';
   a.call('renderCollection');
   assert.deepEqual([...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]), ['sol-ring']);
+});
+
+// ---------------------------------------------------------------- condition and language (release 19)
+test('schema 2 migration: every collection copy becomes Near Mint English, a safety copy is kept', () => {
+  const raw = JSON.stringify(saved({
+    cards: { 'sol-ring': { id: 'sol-ring', name: 'Sol Ring', oracle_id: 'sol-ring-oracle', set: 'c21', cn: '263' } },
+    collection: [{ cardId: 'sol-ring', qty: 2, foil: false, added: 1, trade: 1 }, { cardId: 'sol-ring', qty: 1, foil: true, added: 2 }],
+    decks: [{ id: 'deck', name: 'Deck', cards: [{ cardId: 'sol-ring', qty: 1, foil: false, board: 'main' }] }],
+    recent: [{ cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' }, { cardId: 'sol-ring', foil: false, t: 2, dest: 'deck' },
+      { cardId: 'sol-ring', foil: false, t: 3, dest: 'deck', alsoColl: true }],
+  }));
+  const a = app({ raw });
+  assert.equal(a.state().schema, 2);
+  assert.deepEqual(json(a.state().collection), [
+    { cardId: 'sol-ring', qty: 2, foil: false, added: 1, trade: 1, cond: 'NM', lang: 'en' },
+    { cardId: 'sol-ring', qty: 1, foil: true, added: 2, cond: 'NM', lang: 'en' },
+  ], 'nothing lost: quantities and trade counts kept');
+  assert.deepEqual(json(a.state().decks[0].cards), [{ cardId: 'sol-ring', qty: 1, foil: false, board: 'main' }], 'deck cards have no condition');
+  assert.deepEqual(json(a.state().recent.map((r) => [r.cond, r.lang])), [['NM', 'en'], [null, null], ['NM', 'en']],
+    'scans that went to the collection remember the copy');
+  assert.equal(a.stored.get('mtgscan.safety.before-schema-2'), raw, 'the old save is kept before the upgrade');
+});
+
+test('collection copies: one entry per condition and language; exact removal, or Near Mint English first', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 2);                                  // Settings default: NM en
+  a.call('addTo', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'ja' });
+  a.call('addTo', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'ja' });
+  const kinds = () => json(a.state().collection.map((e) => [e.cond, e.lang, e.qty]));
+  assert.deepEqual(kinds(), [['NM', 'en', 2], ['LP', 'ja', 2]]);
+  assert.equal(a.call('removeFrom', 'collection', 'sol-ring', false, 1, 'main', { cond: 'HP', lang: 'en' }), false, 'no HP copy');
+  assert.equal(a.call('removeFrom', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'ja' }), true);
+  assert.deepEqual(kinds(), [['NM', 'en', 2], ['LP', 'ja', 1]]);
+  a.call('removeFrom', 'collection', 'sol-ring', false); // an older caller: the Near Mint English copy goes first
+  assert.deepEqual(kinds(), [['NM', 'en', 1], ['LP', 'ja', 1]]);
+  a.call('removeFrom', 'collection', 'sol-ring', false);
+  a.call('removeFrom', 'collection', 'sol-ring', false); // then any copy of it
+  assert.deepEqual(kinds(), []);
+  assert.equal(a.call('ownedCount', 'sol-ring-oracle'), 0);
+  a.state().settings.cond = 'MP'; a.state().settings.lang = 'de';
+  a.call('addTo', 'collection', 'sol-ring', false);
+  assert.deepEqual(kinds(), [['MP', 'de', 1]], 'new copies follow Settings → New copies');
+});
+
+test('a scan remembers its copy: Undo and Review take out or change that copy, not another condition', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  a.call('addTo', 'collection', 'sol-ring', false, 3); // three Near Mint copies already owned
+  a.state().settings.dest = 'collection';
+  a.state().settings.cond = 'LP'; a.state().settings.lang = 'ja';
+  a.call('addScanned', a.state().cards['sol-ring']);
+  const entry = a.state().recent[0];
+  assert.deepEqual([entry.cond, entry.lang], ['LP', 'ja']);
+  const kinds = () => json(a.state().collection.map((e) => [e.cardId, e.cond, e.lang, e.qty]));
+  assert.deepEqual(kinds(), [['sol-ring', 'NM', 'en', 3], ['sol-ring', 'LP', 'ja', 1]]);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'moved');
+  assert.deepEqual(kinds(), [['sol-ring', 'NM', 'en', 3], ['sol-cmm', 'LP', 'ja', 1]], 'the new printing keeps the copy\'s condition');
+  a.call('undoScan', entry);
+  assert.deepEqual(kinds(), [['sol-ring', 'NM', 'en', 3]], 'Undo took the scanned copy, not a Near Mint one');
+});
+
+test('setCopyKind changes one copy, merging into a copy of that kind (trade never above qty), and scans follow it', () => {
+  const a = app();
+  a.call('cache', card());
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['sol-ring']);              // NM en, from a scan
+  a.call('addTo', 'collection', 'sol-ring', false, 2, 'main', { cond: 'LP', lang: 'en' });
+  a.call('setTrade', 'sol-ring', false, 2, { cond: 'LP', lang: 'en' });
+  const nm = a.state().collection.find((e) => e.cond === 'NM');
+  a.call('setTrade', 'sol-ring', false, 1, nm);
+  a.call('setCopyKind', nm, 'LP', 'en');
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.lang, e.qty, e.trade])), [['LP', 'en', 3, 3]], 'merged: 1 + 2 copies, 1 + 2 for trade');
+  assert.deepEqual([a.state().recent[0].cond, a.state().recent[0].lang], ['LP', 'en'], 'the scan points at the copy where it went');
+  a.call('undoScan', a.state().recent[0]);
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.qty, e.trade])), [['LP', 2, 2]]);
+  const lp = a.state().collection[0];
+  a.call('setCopyKind', lp, 'HP', 'ja'); // no copy of that kind yet: the entry just changes
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.lang, e.qty])), [['HP', 'ja', 2]]);
+  assert.equal(a.state().collection[0], lp);
+});
+
+test('the card popup lists each copy with its condition and language; the collection row shows badges', async () => {
+  const a = app({ route: () => ok(card()) });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', true, 1, 'main', { cond: 'MP', lang: 'fr' });
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  await a.call('openCard', 'sol-ring');
+  const modal = a.element('#modalBody').innerHTML;
+  assert.match(modal, /Your copies/);
+  const rows = modal.split('copy-row').slice(1);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /Normal[\s\S]*own 2[\s\S]*value="NM" selected[\s\S]*value="en" selected/, 'normal first');
+  assert.match(rows[1], /Foil[\s\S]*own 1[\s\S]*value="MP" selected[\s\S]*value="fr" selected/);
+  assert.match(modal, /id="addCond"/, 'the Add form has condition and language for collection copies');
+  a.call('renderCollection');
+  const list = a.element('#collList').innerHTML;
+  assert.match(list, /<span class="badge cond" title="Moderately Played">MP<\/span> <span class="badge lang" title="French">FR<\/span>/);
+  assert.match(list, /data-cond="MP" data-lang="fr"/, 'the row\'s +/− know which copy they change');
+  assert.equal((list.match(/badge cond/g) || []).length, 1, 'no badge on the Near Mint English copy');
+});
+
+test('condition and language cells from other apps, and every export reads back to the same copy', () => {
+  const a = app();
+  const cond = ['Near Mint', 'NM', 'near_mint', 'Mint', 'Lightly Played', 'excellent', 'LP', 'Moderately Played', 'good', 'Heavily Played', 'played', 'Damaged', 'poor', 'D', '', 'weird'];
+  assert.deepEqual(cond.map((c) => a.call('condFromText', c)), ['NM', 'NM', 'NM', 'NM', 'LP', 'LP', 'LP', 'MP', 'MP', 'HP', 'HP', 'DMG', 'DMG', 'DMG', '', '']);
+  const lang = ['English', 'EN', 'ja', 'Japanese', 'JP', 'Chinese Simplified', 'Chinese (Traditional)', 'zh_CN', 'Portuguese', '', 'Klingon'];
+  assert.deepEqual(lang.map((l) => a.call('langFromText', l)), ['en', 'en', 'ja', 'ja', 'ja', 'zhs', 'zht', 'zhs', 'pt', '', '']);
+  a.call('cache', card());
+  const entries = [{ cardId: 'sol-ring', foil: false, qty: 2, cond: 'LP', lang: 'ja' }, { cardId: 'sol-ring', foil: true, qty: 1, cond: 'NM', lang: 'en' }];
+  for (const format of ['moxfield', 'archidekt', 'manabox']) {
+    const back = json(a.call('parseList', a.call('exportText', format, entries)));
+    assert.deepEqual(back.map((x) => [x.qty, x.foil, x.cond, x.lang]), [[2, false, 'LP', 'ja'], [1, true, undefined, undefined]], format);
+  }
+  const csv = json(a.call('parseList', a.call('toCsv', entries)));
+  assert.deepEqual(csv.map((x) => [x.cond, x.lang]), [['LP', 'ja'], [undefined, undefined]], 'the spreadsheet CSV too');
+});
+
+test('importing a collection file keeps each row\'s condition and language; a file without them is Near Mint English', async () => {
+  const a = app({ route: (url, body) => (url.pathname === '/cards/collection' ? ok({ data: body.identifiers.map(() => card()) }) : failure(404)) });
+  a.state().settings.cond = 'HP'; // Settings' default is for scans and adds, not for imported rows
+  const mox = 'Count,Tradelist Count,Name,Edition,Condition,Language,Foil,Collector Number\r\n'
+    + '2,1,Sol Ring,c21,Lightly Played,Japanese,,263\r\n1,0,Sol Ring,c21,Near Mint,English,,263\r\n';
+  await a.call('importList', mox, 'collection', () => {});
+  await a.call('importList', 'Count,Name\r\n1,Sol Ring', 'collection', () => {});
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.lang, e.qty, e.trade])), [['LP', 'ja', 2, 1], ['NM', 'en', 2, null]]);
+});
+
+test('restoring an older backup upgrades it like saved data; a newer one is refused', async () => {
+  const a = app();
+  a.element('#settingsBtn').onclick();
+  const restore = async (data) => {
+    await a.element('#bkImport').onchange({ target: { files: [{ text: async () => JSON.stringify(data) }] } });
+    a.flush();
+  };
+  await restore({ app: 'mtgscan', ...saved({ schema: 1, collection: [{ cardId: 'sol-ring', qty: 2 }] }) });
+  assert.deepEqual(json(a.state().collection), [{ cardId: 'sol-ring', qty: 2, cond: 'NM', lang: 'en' }]);
+  assert.equal(a.state().schema, 2);
+  assert.equal(a.state().settings.cond, 'NM', 'settings get their defaults');
+  await restore({ app: 'mtgscan', ...saved({ schema: 3, collection: [{ cardId: 'opt', qty: 9 }] }) });
+  assert.match(a.element('#toast').innerHTML, /newer version/);
+  assert.equal(a.state().collection[0].cardId, 'sol-ring', 'nothing replaced');
+});
+
+test('collection filters by condition and language; Settings sets what new copies are', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'ja' });
+  a.call('addTo', 'collection', 'sol-ring', true, 1);
+  const base = { colors: [], type: '', rarity: '', set: '', finish: '', cond: '', lang: '', min: '', max: '' };
+  const [lp, nm] = a.state().collection, c = a.state().cards['sol-ring'];
+  assert.deepEqual([a.call('matchesCollFilters', lp, c, { ...base, cond: 'LP' }), a.call('matchesCollFilters', nm, c, { ...base, cond: 'LP' })], [true, false]);
+  assert.deepEqual([a.call('matchesCollFilters', lp, c, { ...base, lang: 'en' }), a.call('matchesCollFilters', nm, c, { ...base, lang: 'en' })], [false, true]);
+  assert.equal(a.call('activeFilterCount', { ...base, cond: 'LP', lang: 'ja' }), 2);
+  a.element('#settingsBtn').onclick();
+  a.element('#setCond').onchange({ target: { value: 'MP' } });
+  a.element('#setLang').onchange({ target: { value: 'nonsense' } });
+  assert.deepEqual([a.state().settings.cond, a.state().settings.lang], ['MP', 'en'], 'an unknown language falls back to English');
+});
+
+test('review (Sonnet): "Add all to…" records the copy it added, so Undo takes that copy and not an older Near Mint one', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1); // an older Near Mint English copy
+  a.state().settings.cond = 'LP'; a.state().settings.lang = 'ja';
+  a.state().recent.push({ cardId: 'sol-ring', foil: false, t: 1, dest: 'none' });
+  a.element('#recentAddAllBtn').onclick();
+  a.element('#bulkDest').value = 'collection';
+  a.element('#bulkGo').onclick();
+  const r = a.state().recent[0];
+  assert.deepEqual([r.dest, r.cond, r.lang], ['collection', 'LP', 'ja']);
+  a.call('undoScan', r);
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.lang, e.qty])), [['NM', 'en', 1]], 'the LP Japanese copy went, the Near Mint one stayed');
+});
+
+test('review (Sonnet): merging two copies keeps the earlier "added" date', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'en' });
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  const [lp, nm] = a.state().collection;
+  lp.added = 100; nm.added = 500;
+  a.call('setCopyKind', lp, 'NM', 'en');
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.qty, e.added])), [['NM', 2, 100]]);
+});
+
+test('review (CodeRabbit): ManaBox light_played ranks below good, so it reads as HP; Lightly Played stays LP', () => {
+  const a = app();
+  assert.deepEqual(['light_played', 'Light Played', 'Lightly Played', 'good'].map((c) => a.call('condFromText', c)), ['HP', 'HP', 'LP', 'MP']);
 });

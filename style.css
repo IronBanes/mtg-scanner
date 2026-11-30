@@ -227,6 +227,15 @@ li.shop-total .meta .n, li.shop-total .meta .s { text-align: left; }
 .trade-row + .trade-row { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
 .trade-row .qty { margin-left: auto; } /* the stepper sits at the right; .qty buttons are 40px tap targets already */
 .badge.trade { background: var(--panel2); color: var(--accent); border: 1px solid var(--line); }
+/* release 19: a copy's condition (LP…) and language (JA…) by the name, only when not NM / English */
+.badge.cond, .badge.lang { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+/* Your copies (card popup): finish + own on top, condition / language selects, then the trade stepper */
+.copy-row { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.copy-row .copy-head { display: flex; gap: 10px; align-items: center; }
+.copy-row .copy-kind { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.copy-row > *, .copy-row select { min-width: 0; } /* long option text mustn't push the row past 375px */
+.copy-row select { width: 100%; }
+.copy-row .copy-trade { display: flex; align-items: center; gap: 10px; }
 /* cards shared across decks: muted like .badge.trade; the warning color when your decks are short */
 .badge.shared { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
 .badge.shared.short { background: var(--panel2); color: var(--bad); border: 1px solid var(--bad); }

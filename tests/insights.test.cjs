@@ -757,7 +757,7 @@ test('a legacy save with no tags on any card loads, renders the Stats tab and sa
   a.call('addTo', d.id, 'legacy-a', false, 1);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
-  assert.equal(data.schema, 1, 'an optional card field needs no schema bump');
+  assert.equal(data.schema, 2, 'an optional card field needs no schema bump');
   assert.equal(data.decks[0].cards[0].qty, 3, 'the legacy deck still saves');
   assert.deepEqual(data.cards['legacy-a'].tags, ['tokens:make']);
 });
