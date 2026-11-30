@@ -96,7 +96,9 @@ const defaultState = () => ({
   // cond/lang: the collection copy the scan added (when it went to the collection)
   recent: [],
   // cond/lang: what new collection copies are (Settings)
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en' },
+  // backupAt/backupSig/backupSnooze (release 21): when the last backup was saved, a fingerprint of
+  // the data it holds, and don't remind before this time — additive keys, so no SCHEMA bump
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0 },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -2407,6 +2409,8 @@ async function importList(text, dest, report) {
       if (e) setTrade(id, it.foil, (e.trade || 0) + Math.min(it.trade, it.qty), copy);
     }
   });
+  // one import that added 20+ cards is a big change: the backup reminder can show right away, this session
+  if (done >= 20) bigImports++;
   renderAll();
   const note = namedOnly ? ` ${namedOnly} matched by name only — check their printings.` : '';
   report(`${label} ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}${note}`);
@@ -2429,6 +2433,104 @@ async function doRefresh(ids) {
 function safetyKeys() {
   try { return Object.keys(localStorage).filter((k) => k.startsWith(BACKUP_PREFIX)).sort(); } catch { return []; }
 }
+
+// ---- the backup reminder (release 21): the data lives only on this phone, so offer a one-tap backup
+/** A short fingerprint of what a backup protects: the collection and the decks. Not the card cache
+    (re-fetchable), not settings, not recent scans — so "nothing changed" means exactly that. */
+function dataSig() {
+  const s = JSON.stringify({ c: state.collection, d: state.decks });
+  let h = 5381; // djb2
+  for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/** How many copies there are to protect: the collection plus every deck. */
+function cardCount() {
+  return [...state.collection, ...state.decks.flatMap((d) => d.cards)].reduce((n, e) => n + (Number(e.qty) || 0), 0);
+}
+// 20+ card imports this session (not saved), and how many of them the last backup's file includes: a big
+// import the latest backup doesn't hold lets the reminder show right away
+let bigImports = 0, bigImportsBackedUp = 0;
+/** True when a backup is worth offering: something to protect, changed since the last one, not
+    snoozed, saving works — and never backed up, 14+ days since, or a big change since. */
+function backupDue(now = Date.now()) {
+  const s = state.settings;
+  // cheap checks first: this runs on every renderAll, and dataSig() serializes the whole collection
+  // a clock that was wrong (set ahead, then fixed) mustn't silence the reminder: a snooze longer than
+  // 3 days from now, or a backup "in the future", is ignored
+  const snooze = s.backupSnooze > now + 3 * 864e5 ? 0 : s.backupSnooze;
+  const at = s.backupAt > now ? 0 : s.backupAt;
+  if (saveBlocked || now < snooze) return false;
+  if (!(!at || now - at >= 14 * 864e5 || bigImports > bigImportsBackedUp)) return false;
+  return cardCount() >= 10 && dataSig() !== s.backupSig;
+}
+/** How the banner and Settings word how long ago the last backup was. */
+function lastBackupText(now = Date.now()) {
+  const at = Number(state.settings.backupAt) || 0;
+  if (!at) return 'Last backup: never';
+  const days = Math.floor((now - at) / 864e5);
+  return 'Last backup: ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
+}
+/** Share the backup file (a phone's share sheet) or download it. True when the file went out,
+    false when the user cancelled the share sheet. Same file name and content as ever. */
+let exporting = false; // a backup export is open (the share sheet): a second tap waits for it
+async function exportBackup() {
+  if (exporting) return null; // a double tap would make the share sheet fail and fall through to a download
+  exporting = true;
+  try {
+    // the fingerprint of exactly what goes into the file, taken now (not after the share sheet closes)
+    const sig = dataSig(), imports = bigImports; // what's in the file, as it's built
+    const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return { how: 'shared', sig, imports }; } catch (e) { if (e.name === 'AbortError') return null; }
+    }
+    // no share sheet: a download, which can't be confirmed — the toast asks to check Files
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return { how: 'downloaded', sig, imports };
+  } finally { exporting = false; }
+}
+/** After an export: record it and say so (a download can't be confirmed, so it asks to check Files).
+    `r` is exportBackup's result: { how, sig }, or null when nothing went out. */
+function backupDone(r) {
+  if (!r) return false;
+  const how = r === true ? 'shared' : r.how; // (true: a test stub)
+  recordBackup(Date.now(), r.sig, r.imports);
+  toast(how === 'downloaded' ? 'Backup downloaded — check your Files' : 'Backup saved');
+  return true;
+}
+/** A backup went out just now: remember when and what it holds, clear the snooze and any big-change
+    flag, save, refresh the Settings line, and hide the reminder. */
+function recordBackup(now = Date.now(), sig = dataSig(), imports = bigImports) {
+  state.settings.backupAt = now;
+  state.settings.backupSig = sig || dataSig(); // what the file holds (taken when it was built)
+  state.settings.backupSnooze = 0;
+  // only the big imports the file holds count as backed up (one made while the share sheet was open doesn't)
+  bigImportsBackedUp = Math.max(bigImportsBackedUp, imports ?? bigImports);
+  save();
+  const line = $('#lastBackup');
+  if (line) line.textContent = lastBackupText(now);
+  renderBackupBanner(now);
+}
+/** The reminder banner at the top of the content (it scrolls away with the page and covers
+    nothing): filled and shown only while a backup is due. */
+let bannerText = ''; // what the banner says now: it's only rebuilt when that changes
+function renderBackupBanner(now = Date.now()) {
+  const b = $('#backupBanner');
+  if (!backupDue(now)) { b.classList.add('hidden'); return; }
+  const text = lastBackupText(now);
+  b.classList.remove('hidden');
+  // renderAll runs often: rebuilding the same banner would make VoiceOver re-read it (role="status")
+  // and could swallow a tap that lands mid-rebuild
+  if (text === bannerText && $('#backupNow')) return;
+  bannerText = text;
+  b.innerHTML = `<p>Your cards live only on this phone.</p>
+    <p class="muted">${esc(text)}.</p>
+    <div class="actions"><button class="btn small primary" id="backupNow">Back up now</button><button class="btn small ghost" id="backupLater">Later</button></div>`;
+  // a cancelled share sheet keeps the banner: maybe next time
+  $('#backupNow').onclick = async () => backupDone(await exportBackup());
+  // 3 days from the tap (never before the render's time, so a test's fixed clock still works)
+  $('#backupLater').onclick = () => { state.settings.backupSnooze = Math.max(now, Date.now()) + 3 * 864e5; save(); b.classList.add('hidden'); };
+}
 function openSettings() {
   const bytes = (localStorage.getItem(STORE_KEY) || '').length;
   showModal(`<h2>Settings & backup</h2>
@@ -2447,6 +2549,7 @@ function openSettings() {
     <h3>Backup</h3>
     <p class="muted">Your data lives only on this phone (${(bytes / 1024).toFixed(0)} KB). Export a backup now and then — it's one file you can save to iCloud Drive / Files.</p>
     <div class="row gap wrap"><button class="btn" id="bkExport">Export backup</button><label class="btn">Restore backup<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
+    <p class="muted" id="lastBackup">${esc(lastBackupText())}</p>
     ${safetyKeys().length ? `<h3>Safety copies</h3><p class="muted">Saved automatically before data upgrades, or when saved data couldn't be read. Download one, then use Restore backup to load it.</p><div class="row gap wrap">${safetyKeys().map((k) => `<button class="btn small" data-safety="${esc(k)}">${esc(k.slice(BACKUP_PREFIX.length))}</button>`).join('')}</div>` : ''}
     <h3>Export</h3>
     <div class="row gap wrap"><button class="btn" id="exAll">All decks + collection CSV</button></div>
@@ -2464,11 +2567,7 @@ function openSettings() {
   $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#setCond').onchange = (e) => { state.settings.cond = condOf({ cond: e.target.value }); save(); };
   $('#setLang').onchange = (e) => { state.settings.lang = langOf({ lang: e.target.value }); save(); };
-  $('#bkExport').onclick = async () => {
-    const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-  };
+  $('#bkExport').onclick = async () => backupDone(await exportBackup());
   $('#bkImport').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -2481,6 +2580,10 @@ function openSettings() {
       const { app, v, at, ...rest } = migrate(data);
       state = Object.assign(defaultState(), rest);
       state.settings = Object.assign(defaultState().settings, state.settings);
+      // you hold this backup's file, so it counts as your latest backup (its own backupAt/backupSig describe
+      // the backup before it): no reminder right after a restore
+      Object.assign(state.settings, { backupAt: Date.now(), backupSig: dataSig(), backupSnooze: 0 });
+      bigImportsBackedUp = bigImports; // imports before the restore are gone with the data they changed
       saveBlocked = null; save(); hideModal(); renderAll(); toast('Backup restored');
     } catch (err) { toast('Restore failed: ' + err.message); }
   };
@@ -2538,6 +2641,7 @@ function renderAll() { renderDestSelect(); renderRecent(); renderCollection(); r
   $('#searchOwned').checked = !!state.settings.searchOwned; // stays in sync after a backup restore
   $('#tradeOnly').checked = !!state.settings.tradeOnly;
   if (searchCards.length) renderSearchResults();
+  renderBackupBanner();
 }
 
 // qty buttons and card opening via delegation
@@ -2579,6 +2683,7 @@ function init() {
   load();
   renderAll();
   warnIfBlocked();
+  renderBackupBanner(); // startup: show the reminder if a backup is due right after load
   $$('.tab').forEach((t) => (t.onclick = () => setView(t.dataset.view)));
   $('#settingsBtn').onclick = openSettings;
   $('#modalClose').onclick = hideModal;
