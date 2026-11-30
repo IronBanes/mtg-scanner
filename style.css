@@ -310,3 +310,34 @@ table.colors td { padding: 5px 0; border-top: 1px solid var(--line); }
 .hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 10px 0; }
 .hand-card { padding: 0; border: 0; background: none; cursor: pointer; }
 .hand-card img { width: 100%; border-radius: 5px; display: block; aspect-ratio: 488 / 680; object-fit: cover; background: var(--panel2); }
+
+/* ---------- set completion (release 20) ---------- */
+/* a Sets row is one phone-tap-tall button: name (truncating) and have / total · pct% on the first
+   line, the thin progress bar full-width under it. Set detail rows reuse the usual .cards li rows. */
+.sets-list { display: block; }
+.sets-list li { display: block; border-bottom: 0; }
+.sets-list li + li { border-top: 1px solid var(--line); }
+.set-row {
+  display: block; width: 100%; min-height: 44px; text-align: left;
+  background: var(--panel); border: 0; border-radius: 10px;
+  padding: 8px 10px; cursor: pointer; color: var(--text);
+}
+.set-row:active { background: var(--panel2); }
+.set-row .sr-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.set-row .sr-name {
+  min-width: 0; font-weight: 600; flex: 1;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.set-row .sr-count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; flex: none; }
+.set-row .bar { margin-top: 6px; }
+/* the thin progress bar: full width under the name */
+.bar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+/* set detail: cards 44px+ tall, the chips and tabs spaced like the filters */
+#setBody .cards li { padding: 8px 10px; min-height: 44px; }
+#setBody .chips { margin: 0 0 10px; }
+#setBody .chips .chip { min-height: 36px; }
+#setBody .seg { margin: 0 0 10px; }
+#setBack { min-height: 44px; }
+#setsSort { min-height: 44px; }
+#setsRetry, #setRetry { min-height: 44px; }
