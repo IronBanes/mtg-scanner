@@ -1236,6 +1236,7 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
       <div class="stat"><b>${owned}</b><span>You own</span></div>
     </div>
     ${tradeHtml(c)}
+    ${decksHtml(c)}
     <label class="field"><span>Printing <small class="muted" id="printCount"></small></span>
       <input type="search" id="printFilter" placeholder="Find: set name, code, number or year" autocomplete="off" enterkeyhint="search">
       <select id="printSel"><option value="${esc(c.id)}">${esc(c.set_name)} (${esc(c.set.toUpperCase())}) #${esc(c.cn)}</option></select></label>
@@ -1402,11 +1403,15 @@ function renderCollection() {
   }
   else if (sort === 'set') list.sort((a, b) => C(a).set_name.localeCompare(C(b).set_name) || C(a).cn.localeCompare(C(b).cn, undefined, { numeric: true }));
   else list.sort((a, b) => (b.added || 0) - (a.added || 0));
-  $('#collList').innerHTML = list.length ? list.map((e) => cardRow(e, {
-    qtyControls: true,
+  $('#collList').innerHTML = list.length ? list.map((e) => {
+    const c = state.cards[e.cardId];
+    const uses = c ? deckUses(c.oracle_id) : [];
+    // the shared badge goes after the trade badge, on the same name line; its title lists the decks
+    let extra = e.trade > 0 ? ` <span class="badge trade" title="${e.trade} for trade">⇄ ${e.trade}</span>` : ''; // short, to fit at 375px
+    if (uses.length) extra += ` <span class="badge shared${sharedShortage(c.oracle_id).short > 0 ? ' short' : ''}" title="${esc(uses.map((u) => u.deck.name).join(', '))}">in ${uses.length} deck${uses.length === 1 ? '' : 's'}</span>`;
     // a badge by the name (like FOIL): the grey set line is truncated on phones and would hide it
-    extra: e.trade > 0 ? ` <span class="badge trade" title="${e.trade} for trade">⇄ ${e.trade}</span>` : '', // short, to fit at 375px
-  }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" `)).join('')
+    return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" `);
+  }).join('')
     : `<li class="empty">${tradeOnly && !state.collection.some((e) => e.trade > 0) ? 'Nothing marked for trade yet. Open a card you own and set how many to trade.'
       : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`;
 }
@@ -1423,6 +1428,74 @@ function deckTotals(d) {
 }
 function ownedCount(oracleId) {
   return state.collection.filter((e) => state.cards[e.cardId]?.oracle_id === oracleId).reduce((s, e) => s + e.qty, 0);
+}
+
+// ---------------------------------------------------------------- cards shared across decks (release 17)
+/** Every deck that runs this card identity (any printing, matched by oracle_id): [{ deck, qty }]
+    in state.decks order. qty sums the deck's main + side + commander copies; the maybe board
+    doesn't count, and a deck running none is left out. Computed on render, never stored. */
+function deckUses(oracleId) {
+  const uses = [];
+  state.decks.forEach((d) => {
+    let qty = 0;
+    d.cards.forEach((e) => {
+      if (e.board !== 'maybe' && state.cards[e.cardId]?.oracle_id === oracleId) qty += Number(e.qty) || 0;
+    });
+    if (qty > 0) uses.push({ deck: d, qty });
+  });
+  return uses;
+}
+/** What all your decks need together vs what you own (any printing): how many copies short that
+    is. Basic lands are never short — every deck runs Forests, and nobody wants a warning for them. */
+function sharedShortage(oracleId) {
+  const need = deckUses(oracleId).reduce((s, u) => s + u.qty, 0);
+  const own = ownedCount(oracleId);
+  const type = Object.values(state.cards).find((c) => c.oracle_id === oracleId)?.type || '';
+  return { need, own, short: type.startsWith('Basic Land') ? 0 : Math.max(0, need - own) };
+}
+/** Every card identity that two or more decks run: which decks, and whether they together need
+    more copies than you own. `card` is a cached printing for display (the first one found in a
+    deck). Sorted: the largest shortage first, then by name. Computed on render, never stored. */
+function sharedCards() {
+  const first = new Map(); // oracle_id -> a cached printing, for display
+  state.decks.forEach((d) => d.cards.forEach((e) => {
+    const c = state.cards[e.cardId];
+    if (c?.oracle_id && !first.has(c.oracle_id)) first.set(c.oracle_id, c);
+  }));
+  const rows = [];
+  first.forEach((card, oracleId) => {
+    const uses = deckUses(oracleId);
+    if (uses.length < 2) return;
+    const { need, own, short } = sharedShortage(oracleId);
+    rows.push({ oracleId, card, uses, need, own, short });
+  });
+  return rows.sort((a, b) => b.short - a.short || a.card.name.localeCompare(b.card.name));
+}
+/** The "In decks" line of a card popup: the decks that run this card, and — when they together
+    need more copies than you own — by how much. */
+function decksHtml(c) {
+  const uses = deckUses(c.oracle_id);
+  if (!uses.length) return '';
+  const { need, own, short } = sharedShortage(c.oracle_id);
+  return `<p class="muted" id="cardDecks">In decks: ${uses.map((u) => `${esc(u.deck.name)} ×${u.qty}`).join(' · ')}`
+    + (short ? `<span class="warn"> — need ${need}, own ${own}</span>` : '') + '</p>';
+}
+/** The Shared cards modal (Decks view): every card in two or more decks, how many copies each deck
+    runs, and what your decks together still need. */
+function openSharedCards() {
+  const rows = sharedCards();
+  const shorts = rows.filter((r) => r.short > 0);
+  const copies = shorts.reduce((s, r) => s + r.short, 0);
+  showModal(`<h2>Shared cards</h2>
+    <p class="muted">Cards in two or more decks. Short means your decks together need more copies than you own.</p>
+    ${shorts.length ? `<p class="warn">${shorts.length} card${shorts.length === 1 ? '' : 's'} short — ${copies} cop${copies === 1 ? 'y' : 'ies'} to get</p>` : ''}
+    ${rows.length ? `<ul class="cards">${rows.map((r) => `<li data-open="${esc(r.card.id)}">
+      <img src="${esc(r.card.thumb)}" alt="" loading="lazy">
+      <div class="meta"><div class="n">${esc(r.card.name)}</div>
+        <div class="s">${r.uses.map((u) => `${esc(u.deck.name)} ×${u.qty}`).join(' · ')}</div></div>
+      <div class="p"><b>need ${r.need} · own ${r.own}</b></div>
+      ${r.short ? `<span class="badge shared short">${r.short} short</span>` : ''}
+    </li>`).join('')}</ul>` : '<p class="empty">No card is in more than one deck yet.</p>'}`);
 }
 function renderDecks() {
   $('#deckList').innerHTML = state.decks.length ? state.decks.map((d) => {
@@ -1468,8 +1541,16 @@ function renderDeckDetail() {
     const n = rows.reduce((s, e) => s + e.qty, 0), v = rows.reduce((s, e) => s + e.qty * unitPrice(state.cards[e.cardId], e.foil), 0);
     html += `<div class="section-title"><span>${label} (${n})</span><span>${money(v)}</span></div><ul class="cards">`;
     html += rows.map((e) => {
-      const own = ownedCount(state.cards[e.cardId].oracle_id);
-      return cardRow(e, { qtyControls: true, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })
+      const oid = state.cards[e.cardId].oracle_id;
+      const own = ownedCount(oid);
+      const uses = deckUses(oid);
+      // another badge by the name (like FOIL): the grey set line is truncated on phones and would hide it.
+      // Only when this deck alone is covered (own >= its own need, so the row doesn't already say
+      // "not owned"): a shared shortage it shares in gets the warning color and says so in the title.
+      const s = uses.length > 1 ? sharedShortage(oid) : null;
+      const shortHere = s && s.short > 0 && own >= need[oid];
+      const extra = s ? ` <span class="badge shared${shortHere ? ' short' : ''}" title="${esc(shortHere ? `Your decks need ${s.need}, you own ${s.own}` : `In ${uses.map((u) => u.deck.name).join(', ')}`)}">${uses.length} deck${uses.length === 1 ? '' : 's'}</span>` : '';
+      return cardRow(e, { qtyControls: true, extra, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })
         .replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" data-board="${b}" `);
     }).join('') + '</ul>';
   });
@@ -2013,6 +2094,7 @@ function init() {
   $('#tradeCopy').onclick = () => copyText(tradeText(), 'Trade list copied');
   $('#tradeCsv').onclick = () => downloadCsv('mtg-trade-binder', tradeEntries().map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade })));
   $('#newDeckBtn').onclick = () => { const n = prompt('Deck name?'); if (n && n.trim()) { const d = createDeck(n.trim()); openDeckId = d.id; renderDecks(); } };
+  $('#sharedBtn').onclick = openSharedCards; // the Shared cards modal, next to New deck
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
 

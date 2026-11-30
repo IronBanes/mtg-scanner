@@ -2337,3 +2337,198 @@ test('review: Printing opens the picker; picking one changes the scan and return
   assert.equal(cardFetches, 1, 'the card and its printings were cached for the session');
   assert.equal(searches, 1);
 });
+
+// ---------------------------------------------------------------- cards shared across decks (release 17)
+test('deckUses sums main, side and commander of any printing, and ignores maybe', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting()); // the same card, another printing
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  const third = a.call('createDeck', 'No Sol Ring');
+  a.call('addTo', burn.id, 'sol-ring', false, 2);            // main
+  a.call('addTo', burn.id, 'sol-ring', false, 1, 'side');    // side counts
+  a.call('addTo', burn.id, 'sol-ring', true, 1, 'commander');// commander counts, foil too
+  a.call('addTo', burn.id, 'sol-ring', false, 4, 'maybe');   // maybe never counts
+  a.call('addTo', elves.id, 'sol-cmm', false, 3);            // another printing, same card
+  const uses = json(a.call('deckUses', 'sol-ring-oracle'));
+  assert.deepEqual(uses.map((u) => [u.deck.name, u.qty]), [['Burn', 4], ['Elves', 3]], 'state.decks order, maybe skipped');
+  assert.ok(!uses.some((u) => u.deck === third), 'a deck without the card is left out');
+  assert.deepEqual(json(a.call('deckUses', 'no-such-oracle')), []);
+});
+
+test('sharedShortage never shorts a basic land, and counts any printing owned', () => {
+  const a = app();
+  a.call('cache', card('forest', { name: 'Forest', oracle_id: 'forest-oracle', type_line: 'Basic Land — Forest' }));
+  a.call('cache', card('sol-ring'));
+  a.call('cache', otherPrinting());
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', burn.id, 'forest', false, 20);
+  a.call('addTo', elves.id, 'forest', false, 20);           // 40 Forests needed, none owned: fine
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);           // 3 needed
+  a.state().collection.push({ cardId: 'sol-cmm', foil: false, qty: 1, added: 1 }); // own 1 (another printing)
+  assert.deepEqual(json(a.call('sharedShortage', 'forest-oracle')), { need: 40, own: 0, short: 0 }, 'basic lands are never short');
+  assert.deepEqual(json(a.call('sharedShortage', 'sol-ring-oracle')), { need: 3, own: 1, short: 2 });
+  a.state().collection.push({ cardId: 'sol-ring', foil: false, qty: 5, added: 2 }); // own 6 now
+  assert.deepEqual(json(a.call('sharedShortage', 'sol-ring-oracle')), { need: 3, own: 6, short: 0 });
+});
+
+test('sharedCards lists only cards in 2+ decks, sorted short first then name', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle', prices: { usd: '0.25', usd_foil: '0.75' } }));
+  a.call('cache', card('signet', { name: 'Arcane Signet', oracle_id: 'signet-oracle', prices: { usd: '2.00', usd_foil: '4.00' } }));
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  const combo = a.call('createDeck', 'Combo');
+  a.call('addTo', burn.id, 'sol-ring', false, 2);
+  a.call('addTo', elves.id, 'sol-ring', false, 1);           // 3 needed, 0 owned: short 3
+  a.call('addTo', burn.id, 'signet', false, 1);
+  a.call('addTo', combo.id, 'signet', false, 1);             // 2 needed, 0 owned: short 2
+  a.call('addTo', elves.id, 'opt', false, 1);                // only one deck: not shared
+  const rows = json(a.call('sharedCards'));
+  assert.deepEqual(rows.map((r) => [r.oracleId, r.uses.length, r.short]), [
+    ['sol-ring-oracle', 2, 3],
+    ['signet-oracle', 2, 2],
+  ], 'the largest shortage first');
+  assert.equal(rows[0].card.name, 'Sol Ring', 'card is a cached printing for display');
+  assert.deepEqual(rows[0].uses.map((u) => u.deck.name), ['Burn', 'Elves']);
+  // equal shorts fall back to name order
+  a.state().collection.push({ cardId: 'sol-ring', foil: false, qty: 3, added: 1 }); // Sol Ring now covered
+  const again = json(a.call('sharedCards'));
+  assert.deepEqual(again.map((r) => r.oracleId), ['signet-oracle', 'sol-ring-oracle'], 'shorts first, then name');
+  assert.equal(again[1].short, 0);
+});
+
+test('the deck view badges cards that other decks run too, with short when they beat the collection', () => {
+  const a = app();
+  a.call('cache', card());
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);           // decks need 3, this deck needs 1
+  a.state().collection.push({ cardId: 'sol-ring', foil: false, qty: 1, added: 1 }); // own 1: covered here
+  a.eval(`openDeckId = ${JSON.stringify(burn.id)}`);
+  a.call('renderDeckDetail');
+  let html = a.element('#deckDetail').innerHTML;
+  assert.match(html, /<span class="badge shared short" title="Your decks need 3, you own 1">2 decks<\/span>/, 'this deck is covered, the decks together are not');
+  assert.match(html, / · own 1<\/div>/, 'the own sub line stays');
+  // with enough copies for every deck, the badge keeps to the muted color
+  a.state().collection[0].qty = 3;
+  a.call('renderDeckDetail');
+  html = a.element('#deckDetail').innerHTML;
+  assert.match(html, /<span class="badge shared" title="In Burn, Elves">2 decks<\/span>/);
+  assert.ok(!html.includes('badge shared short'), 'nothing short any more');
+  // a card in one deck only gets no badge
+  const opt = a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  a.call('addTo', burn.id, 'opt', false, 1);
+  a.call('renderDeckDetail');
+  html = a.element('#deckDetail').innerHTML;
+  assert.ok(!html.includes('Opt <span class="badge shared'), 'one deck is not shared');
+});
+
+test('the collection badges rows a deck runs, short when shared decks beat the collection', () => {
+  const a = app();
+  a.call('cache', card());
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  a.call('setTrade', 'sol-ring', false, 1);
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);           // 3 needed, 1 owned: short
+  a.call('renderCollection');
+  let html = a.element('#collList').innerHTML;
+  // the shared badge sits after the trade badge on the name line; its title lists the decks
+  assert.match(html, /<span class="badge trade" title="1 for trade">⇄ 1<\/span> <span class="badge shared short" title="Burn, Elves">in 2 decks<\/span>/);
+  a.state().collection[0].qty = 3;
+  a.call('renderCollection');
+  html = a.element('#collList').innerHTML;
+  assert.match(html, /<span class="badge shared" title="Burn, Elves">in 2 decks<\/span>/);
+  // one deck only: still badged (the count), just never short by itself
+  a.state().decks = a.state().decks.filter((d) => d !== elves);
+  a.call('renderCollection');
+  html = a.element('#collList').innerHTML;
+  assert.match(html, /<span class="badge shared" title="Burn">in 1 deck<\/span>/);
+});
+
+test('the card popup lists the decks that run the card, and the short note when they need more', async () => {
+  const a = app({ route: (url) => ok(url.pathname === '/cards/sol-ring' ? card() : card('opt', { name: 'Opt', oracle_id: 'opt-oracle' })) });
+  a.call('cache', card());
+  const burnName = 'Burn & "Stuff"';
+  const burn = a.call('createDeck', burnName);                // a name that needs escaping
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);            // 3 needed, 0 owned
+  const escName = a.call('esc', burnName);                    // what the popup must show
+  // short is the warn span's inner text; without it the line ends before any span
+  const line = (short) => `<p class="muted" id="cardDecks">In decks: ${escName} ×1 · Elves ×2`
+    + (short ? short + String.raw`</span>` : '') + '</p>';
+  await a.call('openCard', 'sol-ring');
+  let modal = a.element('#modalBody').innerHTML;
+  // short is 3 with nothing owned, so the warn span is there from the first open
+  assert.ok(modal.includes(line('<span class="warn"> — need 3, own 0')), 'the line lists the decks, names escaped');
+  const owned = { cardId: 'sol-ring', foil: false, qty: 1, added: 1 }; // own 1: short 2
+  a.state().collection.push(owned);
+  await a.call('openCard', 'sol-ring');
+  modal = a.element('#modalBody').innerHTML;
+  assert.ok(modal.includes(line('<span class="warn"> — need 3, own 1')), 'the short note is a warn span');
+  owned.qty = 3; // every needed copy owned again
+  await a.call('openCard', 'sol-ring');
+  assert.ok(a.element('#modalBody').innerHTML.includes(line('')), 'no warn when every copy is owned');
+  await a.call('openCard', 'opt');                            // no deck runs Opt
+  assert.ok(!a.element('#modalBody').innerHTML.includes('id="cardDecks"'), 'no In decks line without decks');
+});
+
+test('the Shared cards modal: intro, summary, rows and the empty state', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('signet', { name: 'Arcane Signet', oracle_id: 'signet-oracle', prices: { usd: '2.00', usd_foil: '4.00' } }));
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);           // short 3
+  a.call('addTo', burn.id, 'signet', false, 1);
+  a.call('addTo', elves.id, 'signet', false, 1);              // short 2
+  a.element('#sharedBtn').onclick();
+  const modal = a.element('#modalBody').innerHTML;
+  assert.match(modal, /<h2>Shared cards<\/h2>/);
+  assert.match(modal, /Cards in two or more decks\. Short means your decks together need more copies than you own\./);
+  assert.match(modal, /<p class="warn">2 cards short — 5 copies to get<\/p>/, 'one summary line, cards and copies');
+  assert.match(modal, /data-open="sol-ring"/, 'the row opens the card popup');
+  assert.match(modal, /<div class="s">Burn ×1 · Elves ×2<\/div>/);
+  assert.match(modal, /<b>need 3 · own 0<\/b>/);
+  assert.match(modal, /<b>need 2 · own 0<\/b>/);
+  assert.match(modal, /<span class="badge shared short">3 short<\/span>/);
+  assert.match(modal, /<span class="badge shared short">2 short<\/span>/);
+  assert.equal((modal.match(/<span class="badge shared short">(\d+) short<\/span>/g) || []).length, 2, 'a short badge per short card');
+  // the empty state
+  const b = app();
+  b.element('#sharedBtn').onclick();
+  assert.match(b.element('#modalBody').innerHTML, /<p class="empty">No card is in more than one deck yet\.<\/p>/);
+  assert.ok(!b.element('#modalBody').innerHTML.includes('class="warn"'), 'no summary when nothing is short');
+});
+
+test('deleting a deck and changing quantities keep the collection badges current', () => {
+  const a = app();
+  a.call('cache', card());
+  const burn = a.call('createDeck', 'Burn');
+  const elves = a.call('createDeck', 'Elves');
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  a.call('addTo', burn.id, 'sol-ring', false, 1);
+  a.call('addTo', elves.id, 'sol-ring', false, 2);
+  a.call('renderAll');
+  assert.match(a.element('#collList').innerHTML, /badge shared short/, '1 owned < 3 needed');
+  // deleting the deck drops the need to 1: renderAll re-renders the collection badge
+  a.call('editDeck', elves);
+  a.element('#dDel').onclick(); // confirm() in the harness says yes
+  a.flush();
+  assert.equal(a.state().decks.length, 1);
+  assert.match(a.element('#collList').innerHTML, /<span class="badge shared" title="Burn">in 1 deck<\/span>/);
+  assert.ok(!a.element('#collList').innerHTML.includes('badge shared short'), 'no longer short');
+  // a quantity bump in the deck makes the decks together need more than owned again
+  a.call('addTo', burn.id, 'sol-ring', false, 2, 'main'); // Burn now runs 3
+  a.call('renderAll');
+  assert.match(a.element('#collList').innerHTML, /badge shared short/, 'renderAll recomputed the counts');
+});
