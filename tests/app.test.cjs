@@ -2040,7 +2040,8 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   a.eval('collFilters.type = "Creature"');
   a.call('renderCollection');
   assert.deepEqual(ids(), ['elf']);
-  assert.equal(a.element('#collShown').textContent, 'Showing 1 of 2 · $2.00', 'entries, then the value of the shown copies');
+  // review (CodeRabbit): copies, not rows — four Elves of six cards
+  assert.equal(a.element('#collShown').textContent, 'Showing 4 of 6 · $2.00', 'copies, then the value of the shown copies');
   assert.ok(!a.element('#collShown').classList.contains('hidden'));
   assert.match(a.element('#collStats').innerHTML, /<b>\$7\.00<\/b><span>Total value/, 'stats still the whole collection while filtered');
   // the text box also matches the set code and the set name
@@ -2055,7 +2056,7 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   a.element('#collFilter').value = 'zzz';
   a.call('renderCollection');
   assert.match(a.element('#collList').innerHTML, /Nothing matches\./);
-  assert.equal(a.element('#collShown').textContent, 'Showing 0 of 2 · $0.00');
+  assert.equal(a.element('#collShown').textContent, 'Showing 0 of 6 · $0.00');
   assert.ok(!a.element('#collShown').classList.contains('hidden'));
   a.element('#collFilter').value = '';
   a.call('renderCollection');
@@ -2123,7 +2124,7 @@ test('the Filters panel: open it, chips toggle aria-pressed, Clear resets, the b
 
   chips.C.onclick(); // colorless: both Sol Ring entries
   assert.deepEqual(ids(), ['sol-ring', 'sol-ring']);
-  assert.equal(a.element('#collShown').textContent, 'Showing 2 of 3 · $10.00', '2× $2.50 + 1× $5.00');
+  assert.equal(a.element('#collShown').textContent, 'Showing 3 of 7 · $10.00', '2× $2.50 + 1× $5.00 (copies, not rows)');
   assert.ok(!a.element('#collShown').classList.contains('hidden'));
   a.element('#fRarity').onchange({ target: { value: 'uncommon' } });
   assert.equal(btn.textContent, 'Filters (2)');
@@ -2861,4 +2862,15 @@ test('review (Sonnet): the open panel keeps its Set list current; the search box
   a.element('#collFilter').value = 'antixl'; // the end of "Instant" + the start of "Ixalan"
   a.call('renderCollection');
   assert.match(a.element('#collList').innerHTML, /Nothing matches/);
+});
+
+test('review (CodeRabbit): the search box keeps digits, so a set code like c21 finds only that set', () => {
+  const a = app();
+  a.call('cache', card()); // c21
+  a.call('cache', card('elf', { name: 'Llanowar Elves', oracle_id: 'elf-o', type_line: 'Creature — Elf Druid', set: 'ust', set_name: 'Unstable' }));
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('addTo', 'collection', 'elf', false);
+  a.element('#collFilter').value = 'C21';
+  a.call('renderCollection');
+  assert.deepEqual([...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]), ['sol-ring']);
 });

@@ -1505,11 +1505,13 @@ function renderCollection() {
   const tradeOnly = !!state.settings.tradeOnly;
   $('#collStats').innerHTML = tradeOnly ? tradeStats(tradeTotals()) : collectionStats(collectionTotals()); // always the whole collection
   for (const id of ['#tradeCopy', '#tradeCsv']) $(id).classList.toggle('hidden', !tradeOnly); // trade sharing, only in trade view
-  const f = norm($('#collFilter').value), sort = $('#collSort').value;
+  // the search box keeps digits (norm drops them): "c21" must find Commander 2021, not every set with a c
+  const searchNorm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const f = searchNorm($('#collFilter').value), sort = $('#collSort').value;
   const C = (e) => state.cards[e.cardId];
   const inView = state.collection.filter((e) => C(e) && (!tradeOnly || e.trade > 0)); // before the text box and filters
   // name, type, set name or set code: each on its own, so a query can't match across two of them
-  const text = (e) => !f || [C(e).name, C(e).type, C(e).set_name, C(e).set].some((v) => norm(v).includes(f));
+  const text = (e) => !f || [C(e).name, C(e).type, C(e).set_name, C(e).set].some((v) => searchNorm(v).includes(f));
   let list = inView.filter((e) => text(e) && matchesCollFilters(e, C(e)));
   if (sort === 'name') list.sort((a, b) => C(a).name.localeCompare(C(b).name));
   else if (sort === 'price') list.sort((a, b) => unitPrice(C(b), b.foil) * b.qty - unitPrice(C(a), a.foil) * a.qty);
@@ -1531,7 +1533,9 @@ function renderCollection() {
   if (!$('#collFilters').classList.contains('hidden') && $('#fSet')) $('#fSet').innerHTML = collSetOptions();
   // the summary sits above the list (a <p> can't live inside the <ul>), hidden when nothing filters
   const filtering = !!(f || activeFilterCount());
-  $('#collShown').textContent = filtering ? `Showing ${list.length} of ${inView.length} · ${money(shown)}` : '';
+  // copies, not rows (two Sol Rings are 2), like the stats above; in trade view, the copies for trade
+  const copies = (rows) => rows.reduce((s, e) => s + (Number(tradeOnly ? e.trade : e.qty) || 0), 0);
+  $('#collShown').textContent = filtering ? `Showing ${copies(list)} of ${copies(inView)} · ${money(shown)}` : '';
   $('#collShown').classList.toggle('hidden', !filtering);
   $('#collList').innerHTML = (list.length ? list.map((e) => {
     const c = state.cards[e.cardId];
