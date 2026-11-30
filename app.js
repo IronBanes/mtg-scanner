@@ -2453,8 +2453,12 @@ let bigChange = false; // a 20+ card import this session: the reminder may show 
 function backupDue(now = Date.now()) {
   const s = state.settings;
   // cheap checks first: this runs on every renderAll, and dataSig() serializes the whole collection
-  if (saveBlocked || now < s.backupSnooze) return false;
-  if (!(!s.backupAt || now - s.backupAt >= 14 * 864e5 || bigChange)) return false;
+  // a clock that was wrong (set ahead, then fixed) mustn't silence the reminder: a snooze longer than
+  // 3 days from now, or a backup "in the future", is ignored
+  const snooze = s.backupSnooze > now + 3 * 864e5 ? 0 : s.backupSnooze;
+  const at = s.backupAt > now ? 0 : s.backupAt;
+  if (saveBlocked || now < snooze) return false;
+  if (!(!at || now - at >= 14 * 864e5 || bigChange)) return false;
   return cardCount() >= 10 && dataSig() !== s.backupSig;
 }
 /** How the banner and Settings word how long ago the last backup was. */
@@ -2466,19 +2470,37 @@ function lastBackupText(now = Date.now()) {
 }
 /** Share the backup file (a phone's share sheet) or download it. True when the file went out,
     false when the user cancelled the share sheet. Same file name and content as ever. */
+let exporting = false; // a backup export is open (the share sheet): a second tap waits for it
 async function exportBackup() {
-  const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
-  }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  if (exporting) return null; // a double tap would make the share sheet fail and fall through to a download
+  exporting = true;
+  try {
+    // the fingerprint of exactly what goes into the file, taken now (not after the share sheet closes)
+    const sig = dataSig();
+    const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return { how: 'shared', sig }; } catch (e) { if (e.name === 'AbortError') return null; }
+    }
+    // no share sheet: a download, which can't be confirmed — the toast asks to check Files
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return { how: 'downloaded', sig };
+  } finally { exporting = false; }
+}
+/** After an export: record it and say so (a download can't be confirmed, so it asks to check Files).
+    `r` is exportBackup's result: { how, sig }, or null when nothing went out. */
+function backupDone(r) {
+  if (!r) return false;
+  const how = r === true ? 'shared' : r.how; // (true: a test stub)
+  recordBackup(Date.now(), r.sig);
+  toast(how === 'downloaded' ? 'Backup downloaded — check your Files' : 'Backup saved');
   return true;
 }
 /** A backup went out just now: remember when and what it holds, clear the snooze and any big-change
     flag, save, refresh the Settings line, and hide the reminder. */
-function recordBackup(now = Date.now()) {
+function recordBackup(now = Date.now(), sig = dataSig()) {
   state.settings.backupAt = now;
-  state.settings.backupSig = dataSig();
+  state.settings.backupSig = sig || dataSig(); // what the file holds (taken when it was built)
   state.settings.backupSnooze = 0;
   bigChange = false;
   save();
@@ -2488,19 +2510,23 @@ function recordBackup(now = Date.now()) {
 }
 /** The reminder banner at the top of the content (it scrolls away with the page and covers
     nothing): filled and shown only while a backup is due. */
+let bannerText = ''; // what the banner says now: it's only rebuilt when that changes
 function renderBackupBanner(now = Date.now()) {
   const b = $('#backupBanner');
   if (!backupDue(now)) { b.classList.add('hidden'); return; }
-  b.innerHTML = `<p>Your cards live only on this phone.</p>
-    <p class="muted">${esc(lastBackupText(now))}.</p>
-    <div class="actions"><button class="btn small primary" id="backupNow">Back up now</button><button class="btn small ghost" id="backupLater">Later</button></div>`;
+  const text = lastBackupText(now);
   b.classList.remove('hidden');
-  $('#backupNow').onclick = async () => {
-    if (await exportBackup()) { recordBackup(); toast('Backup saved'); }
-    // a cancelled share sheet keeps the banner: maybe next time
-  };
-  // the snooze counts from this render, so a tap can never set it in the past
-  $('#backupLater').onclick = () => { state.settings.backupSnooze = now + 3 * 864e5; save(); b.classList.add('hidden'); };
+  // renderAll runs often: rebuilding the same banner would make VoiceOver re-read it (role="status")
+  // and could swallow a tap that lands mid-rebuild
+  if (text === bannerText && $('#backupNow')) return;
+  bannerText = text;
+  b.innerHTML = `<p>Your cards live only on this phone.</p>
+    <p class="muted">${esc(text)}.</p>
+    <div class="actions"><button class="btn small primary" id="backupNow">Back up now</button><button class="btn small ghost" id="backupLater">Later</button></div>`;
+  // a cancelled share sheet keeps the banner: maybe next time
+  $('#backupNow').onclick = async () => backupDone(await exportBackup());
+  // 3 days from the tap (never before the render's time, so a test's fixed clock still works)
+  $('#backupLater').onclick = () => { state.settings.backupSnooze = Math.max(now, Date.now()) + 3 * 864e5; save(); b.classList.add('hidden'); };
 }
 function openSettings() {
   const bytes = (localStorage.getItem(STORE_KEY) || '').length;
@@ -2538,7 +2564,7 @@ function openSettings() {
   $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#setCond').onchange = (e) => { state.settings.cond = condOf({ cond: e.target.value }); save(); };
   $('#setLang').onchange = (e) => { state.settings.lang = langOf({ lang: e.target.value }); save(); };
-  $('#bkExport').onclick = async () => { if (await exportBackup()) recordBackup(); };
+  $('#bkExport').onclick = async () => backupDone(await exportBackup());
   $('#bkImport').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -2551,6 +2577,9 @@ function openSettings() {
       const { app, v, at, ...rest } = migrate(data);
       state = Object.assign(defaultState(), rest);
       state.settings = Object.assign(defaultState().settings, state.settings);
+      // you hold this backup's file, so it counts as your latest backup (its own backupAt/backupSig describe
+      // the backup before it): no reminder right after a restore
+      Object.assign(state.settings, { backupAt: Date.now(), backupSig: dataSig(), backupSnooze: 0 });
       saveBlocked = null; save(); hideModal(); renderAll(); toast('Backup restored');
     } catch (err) { toast('Restore failed: ' + err.message); }
   };

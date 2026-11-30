@@ -3565,3 +3565,53 @@ test('review (CodeRabbit): the set search asks for rare variations; a failed loa
   assert.match(body(), /own 2/, 'Owned lists the collection’s card even though the search failed');
   assert.ok(!body().includes('Couldn’t load'));
 });
+
+test('review (Sonnet): a restored backup counts as the latest backup, so no reminder right after it', async () => {
+  const a = app();
+  a.element('#settingsBtn').onclick();
+  const collection = [{ cardId: 'sol-ring', qty: 12, cond: 'NM', lang: 'en' }];
+  await a.element('#bkImport').onchange({ target: { files: [{ text: async () => JSON.stringify({ app: 'mtgscan', ...saved({ schema: 2, collection }) }) }] } });
+  assert.ok(a.state().settings.backupAt > 0);
+  assert.equal(a.state().settings.backupSig, a.call('dataSig'));
+  assert.equal(a.call('backupDue', Date.now()), false);
+});
+
+test('review (Sonnet): a wrong clock can\'t silence the reminder', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.state().settings.backupSnooze = NOW + 400 * DAY; // snoozed while the clock was a year ahead
+  assert.equal(a.call('backupDue', NOW), true, 'a snooze longer than 3 days is ignored');
+  a.state().settings.backupSnooze = 0;
+  a.state().settings.backupAt = NOW + 400 * DAY; a.state().settings.backupSig = 'old';
+  assert.equal(a.call('backupDue', NOW), true, 'a backup "in the future" counts as never');
+});
+
+test('review (Sonnet): one export at a time; a download says to check Files; the fingerprint is taken when the file is built', async () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.eval('exporting = true');
+  assert.equal(await a.call('exportBackup'), null, 'a second tap while the share sheet is open does nothing');
+  a.eval('exporting = false');
+  const sigThen = a.call('dataSig');
+  a.call('addTo', 'collection', 'sol-ring', false, 1); // changed while the share sheet was open
+  a.call('backupDone', { how: 'downloaded', sig: sigThen });
+  assert.match(a.element('#toast').innerHTML, /Backup downloaded — check your Files/);
+  assert.equal(a.state().settings.backupSig, sigThen, 'the file’s data, not what changed after');
+  assert.notEqual(a.call('dataSig'), sigThen, 'so the later change is still unbacked');
+});
+
+test('review (Sonnet): the banner isn\'t rebuilt when nothing it says changed', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.call('renderBackupBanner', NOW);
+  const b = a.element('#backupBanner');
+  b.innerHTML += '<!-- marker -->';
+  a.call('renderBackupBanner', NOW);
+  assert.match(b.innerHTML, /marker/, 'same text: left as it is');
+  a.state().settings.backupAt = NOW - 20 * DAY;
+  a.call('renderBackupBanner', NOW);
+  assert.ok(!b.innerHTML.includes('marker') && /20 days ago/.test(b.innerHTML), 'new text: rebuilt');
+});
