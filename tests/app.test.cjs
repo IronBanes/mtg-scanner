@@ -3042,3 +3042,29 @@ test('collection filters by condition and language; Settings sets what new copie
   a.element('#setLang').onchange({ target: { value: 'nonsense' } });
   assert.deepEqual([a.state().settings.cond, a.state().settings.lang], ['MP', 'en'], 'an unknown language falls back to English');
 });
+
+test('review (Sonnet): "Add all to…" records the copy it added, so Undo takes that copy and not an older Near Mint one', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1); // an older Near Mint English copy
+  a.state().settings.cond = 'LP'; a.state().settings.lang = 'ja';
+  a.state().recent.push({ cardId: 'sol-ring', foil: false, t: 1, dest: 'none' });
+  a.element('#recentAddAllBtn').onclick();
+  a.element('#bulkDest').value = 'collection';
+  a.element('#bulkGo').onclick();
+  const r = a.state().recent[0];
+  assert.deepEqual([r.dest, r.cond, r.lang], ['collection', 'LP', 'ja']);
+  a.call('undoScan', r);
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.lang, e.qty])), [['NM', 'en', 1]], 'the LP Japanese copy went, the Near Mint one stayed');
+});
+
+test('review (Sonnet): merging two copies keeps the earlier "added" date', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1, 'main', { cond: 'LP', lang: 'en' });
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  const [lp, nm] = a.state().collection;
+  lp.added = 100; nm.added = 500;
+  a.call('setCopyKind', lp, 'NM', 'en');
+  assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.qty, e.added])), [['NM', 2, 100]]);
+});

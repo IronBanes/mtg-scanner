@@ -1289,6 +1289,7 @@ function setCopyKind(e, cond, lang) {
   const other = collectionEntry(e.cardId, e.foil, kind);
   if (other && other !== e) {
     other.qty += e.qty;
+    if (e.added && (!other.added || e.added < other.added)) other.added = e.added; // keep the earlier "added" date
     const t = (other.trade || 0) + (e.trade || 0);
     if (t > 0) other.trade = Math.min(t, other.qty);
     state.collection.splice(state.collection.indexOf(e), 1);
@@ -2404,7 +2405,13 @@ function init() {
     $('#bulkGo').onclick = () => {
       const dest = $('#bulkDest').value;
       const also = alsoToCollection(dest);
-      items.forEach((r) => { addTo(dest, r.cardId, r.foil); r.dest = dest; if (also) { addTo('collection', r.cardId, r.foil); r.alsoColl = true; } });
+      // like a scan: each entry remembers the collection copy it added, so Undo / Review change that copy
+      const copy = dest === 'collection' || also ? newCopy() : null;
+      items.forEach((r) => {
+        addTo(dest, r.cardId, r.foil, 1, 'main', copy); r.dest = dest;
+        if (also) { addTo('collection', r.cardId, r.foil, 1, 'main', copy); r.alsoColl = true; }
+        if (copy) Object.assign(r, copy);
+      });
       save(); hideModal(); renderAll(); toast(`Added ${items.length} cards to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     };
   };
