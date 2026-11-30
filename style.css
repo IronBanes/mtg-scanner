@@ -220,6 +220,8 @@ li.shop-total .meta .n, li.shop-total .meta .s { text-align: left; }
 .badge.shared { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
 .badge.shared.short { background: var(--panel2); color: var(--bad); border: 1px solid var(--bad); }
 #cardDecks { margin: 0 0 8px; }
+/* Shared cards modal: the deck list wraps instead of being cut off at 375px */
+.cards li.shared-row .meta .s.decks { white-space: normal; }
 #sharedBtn, #newDeckBtn { min-height: 44px; } /* phone-tap tall, level in their wrapping row */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
 .form-grid .full { grid-column: 1 / -1; }

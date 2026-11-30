@@ -2497,9 +2497,9 @@ test('the Shared cards modal: intro, summary, rows and the empty state', () => {
   assert.match(modal, /Cards in two or more decks\. Short means your decks together need more copies than you own\./);
   assert.match(modal, /<p class="warn">2 cards short — 5 copies to get<\/p>/, 'one summary line, cards and copies');
   assert.match(modal, /data-open="sol-ring"/, 'the row opens the card popup');
-  assert.match(modal, /<div class="s">Burn ×1 · Elves ×2<\/div>/);
-  assert.match(modal, /<b>need 3 · own 0<\/b>/);
-  assert.match(modal, /<b>need 2 · own 0<\/b>/);
+  assert.match(modal, /<div class="s decks">Burn ×1 · Elves ×2<\/div>/);
+  assert.match(modal, /<div class="s">need 3 · own 0<\/div>/);
+  assert.match(modal, /<div class="s">need 2 · own 0<\/div>/);
   assert.match(modal, /<span class="badge shared short">3 short<\/span>/);
   assert.match(modal, /<span class="badge shared short">2 short<\/span>/);
   assert.equal((modal.match(/<span class="badge shared short">(\d+) short<\/span>/g) || []).length, 2, 'a short badge per short card');
@@ -2531,4 +2531,21 @@ test('deleting a deck and changing quantities keep the collection badges current
   a.call('addTo', burn.id, 'sol-ring', false, 2, 'main'); // Burn now runs 3
   a.call('renderAll');
   assert.match(a.element('#collList').innerHTML, /badge shared short/, 'renderAll recomputed the counts');
+});
+
+test('review: the collection and deck views build the shared-deck counts once per render, not per row', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  const d1 = a.call('createDeck', 'One'), d2 = a.call('createDeck', 'Two');
+  for (const d of [d1, d2]) { a.call('addTo', d.id, 'sol-ring', false); a.call('addTo', d.id, 'opt', false); }
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('addTo', 'collection', 'opt', false);
+  a.eval('__n = 0; const __orig = sharedContext; sharedContext = (...x) => { __n++; return __orig(...x); }');
+  a.call('renderCollection');
+  assert.equal(a.eval('__n'), 1);
+  assert.equal([...a.element('#collList').innerHTML.matchAll(/badge shared short/g)].length, 2, 'both cards: two decks need 2, own 1');
+  a.eval(`openDeckId = ${JSON.stringify(d1.id)}; __n = 0`);
+  a.call('renderDeckDetail');
+  assert.equal(a.eval('__n'), 1);
 });
