@@ -11,7 +11,6 @@ const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
 const origin = 'https://scanner.example';
 const root = origin + '/mtg-scanner/';
 const appPath = html.match(/<script src="(app\.js\?v=\d+)"/)[1];
-const stylePath = html.match(/<link rel="stylesheet" href="(style\.css\?v=\d+)"/)[1];
 const version = Number(new URL(appPath, root).searchParams.get('v'));
 // every versioned file index.html loads (app.js, insights.js, style.css, ...)
 const versioned = [...html.matchAll(/(?:src|href)="([\w-]+\.(?:js|css)\?v=\d+)"/g)].map((m) => m[1]);

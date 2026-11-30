@@ -83,7 +83,7 @@ function keepSafetyCopy(tag, raw) {
   try { localStorage.setItem(BACKUP_PREFIX + tag, raw); } catch (e) { console.warn('safety copy failed', e); }
 }
 function load() {
-  let raw = null;
+  let raw;
   try { raw = localStorage.getItem(STORE_KEY); } catch (e) { saveBlocked = 'storage unavailable'; return; }
   if (!raw) return; // first run
   let data;
@@ -141,7 +141,7 @@ async function sf(path, opts = {}) {
     ...opts, headers: { Accept: 'application/json', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.details || res.statusText); err.status = res.status; err.data = data; throw err; }
+  if (!res.ok) throw Object.assign(new Error(data.details || res.statusText), { status: res.status, data });
   return data;
 }
 
@@ -338,7 +338,7 @@ async function identifyByName(text) {
   const key = norm(text);
   if (key.length < 3) return null;
   if (lookupCache.has(key)) return lookupCache.get(key);
-  let card = null, netError = false;
+  let card, netError = false;
   const tryFuzzy = async (q) => {
     try { return await sf('/cards/named?fuzzy=' + encodeURIComponent(q)); }
     catch (e) { if (e.status !== 404) netError = true; return null; }
@@ -525,7 +525,7 @@ function parseSetLine(text) {
   // would only make bogus /cards/<word>/<year> lookups. Modern lines keep working without the "•" or "EN"
   // (OCR often drops them, and non-English printings say JA, DE, ...).
   const hasCode = !/ILLUS|WIZARDS/.test(t);
-  const sets = !hasCode ? [] : [...t.matchAll(/\b([A-Z0-9]{3,5})\b\s*[•·*.\-]?\s*(?:EN|EM|FN|ENG)?\b/g)].map((m) => m[1]).filter((s) => /[A-Z]/.test(s) && !['EN', 'ENG', 'TM'].includes(s));
+  const sets = !hasCode ? [] : [...t.matchAll(/\b([A-Z0-9]{3,5})\b\s*[•·*.-]?\s*(?:EN|EM|FN|ENG)?\b/g)].map((m) => m[1]).filter((s) => /[A-Z]/.test(s) && !['EN', 'ENG', 'TM'].includes(s));
   return { num, sets };
 }
 
@@ -695,7 +695,7 @@ function findCardEdges(src, guide, srcW, srcH, { sizes = [0.7, 1.25] } = {}) {
  * when they're noticeably off the guide. Lining the card up costs nothing extra; a card that's a bit off, too
  * small or too big in the guide gets a second chance. Returns identifyFrom's result plus the rect that worked.
  */
-async function identifyNearGuide(src, guide, srcW, srcH, opts = {}, { retry = true, sizes } = {}) {
+async function identifyNearGuide(src, guide, srcW, srcH, opts = {}, { retry = true, sizes } = /** @type {{ retry?: boolean, sizes?: number[] }} */ ({})) {
   const first = await identifyFrom(src, guide, opts);
   if (first.card || !retry) return first;
   const found = findCardEdges(src, guide, srcW, srcH, { sizes });
@@ -730,8 +730,8 @@ async function startCamera() {
     try { const [track] = cam.stream.getVideoTracks(); const caps = track.getCapabilities?.() || {};
       if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
     $('#camMsg').classList.add('hidden');
-    getWorker().then(() => status('Ready')).catch((e) => status(e.message));
-    status('Loading scanner…');
+    getWorker().then(() => setStatus('Ready')).catch((e) => setStatus(e.message));
+    setStatus('Loading scanner…');
     return true;
   } catch (e) {
     $('#camMsg').innerHTML = `<p>Camera unavailable: ${esc(e.message || e.name)}.<br>Allow camera access for this site, or use <b>Photo</b> / <b>Type</b> below.</p><button class="btn primary" id="startCamBtn2">Try again</button>`;
@@ -745,18 +745,19 @@ function stopCamera() {
   cam.stream = null;
   $('#camMsg').classList.remove('hidden');
 }
-function status(msg) { $('#scanStatus').textContent = msg || ''; }
+/** The scan screen's status line. (Not `status`: that name is the browser's window.status.) */
+function setStatus(msg) { $('#scanStatus').textContent = msg || ''; }
 
 async function scanOnce() {
   if (cam.busy) return;
   if (!cam.stream && !(await startCamera())) return;
   const rect = guideRectInVideo(); if (!rect) return;
-  cam.busy = true; $('#shutterBtn').disabled = true; status('Reading card…');
+  cam.busy = true; $('#shutterBtn').disabled = true; setStatus('Reading card…');
   try {
     const v = $('#video'), { card, text } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight);
-    if (card) { beep(); showResult(cache(card), text); status(''); }
-    else { status(text ? `Couldn't match "${text}" — try again, or tap Type` : 'No card name found — fill the frame & hold steady'); beep(300); }
-  } catch (e) { status('Error: ' + e.message); }
+    if (card) { beep(); showResult(cache(card), text); setStatus(''); }
+    else { setStatus(text ? `Couldn't match "${text}" — try again, or tap Type` : 'No card name found — fill the frame & hold steady'); beep(300); }
+  } catch (e) { setStatus('Error: ' + e.message); }
   finally { cam.busy = false; $('#shutterBtn').disabled = false; }
 }
 
@@ -765,7 +766,7 @@ async function startAuto() {
   cam.auto = true; cam.lastSeen = null; cam.gap = true; cam.misses = 0;
   $('#autoBtn').textContent = 'Stop auto-scan'; $('#autoBtn').classList.remove('primary');
   try { cam.wake = await navigator.wakeLock?.request('screen'); } catch {}
-  status('Auto-scan on — show cards one at a time');
+  setStatus('Auto-scan on — show cards one at a time');
   loopAuto();
 }
 /** Color the guide outline: 'seeing' (a card is read, hold still), 'found' (added), 'glare' (can't read the name), or none. */
@@ -799,7 +800,7 @@ async function loopAuto() {
         // text but no match, several frames running: usually glare across the name (foils, sleeves)
         const glare = !!text && cam.misses >= 3;
         outline(glare ? 'glare' : null);
-        status(glare ? 'Can’t read the name — tilt the card a little to move the glare off it'
+        setStatus(glare ? 'Can’t read the name — tilt the card a little to move the glare off it'
           : text ? `Reading… "${text}"` : 'Waiting for a card…');
       } else {
         cam.misses = 0;
@@ -809,17 +810,17 @@ async function loopAuto() {
         if (cam.lastSeen === card.oracle_id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
           const s = cache(card); addScanned(s, { quiet: true }); beep();
           cam.lastAdded = card.oracle_id; cam.gap = false;
-          outline('found'); status(`✓ ${s.name} — ${money(unitPrice(s, foilOn()))}. Next card!`);
+          outline('found'); setStatus(`✓ ${s.name} — ${money(unitPrice(s, foilOn()))}. Next card!`);
           const at = (cam.foundAt = Date.now()); // only this add's timer may clear its green
           setTimeout(() => cam.foundAt === at && $('#camera').classList.contains('found') && outline(null), 600);
         } else if (cam.lastAdded !== card.oracle_id || cam.gap) {
-          outline('seeing'); status(`Seeing ${card.name}… hold still`);
+          outline('seeing'); setStatus(`Seeing ${card.name}… hold still`);
         } else if (!$('#camera').classList.contains('found')) {
           outline(null); // the card already added is still in view: nothing to hold still for
         }
         cam.lastSeen = card.oracle_id;
       }
-    } catch (e) { status('Error: ' + e.message); await sleep(800); }
+    } catch (e) { setStatus('Error: ' + e.message); await sleep(800); }
     finally { cam.busy = false; }
     await sleep(150);
   }
@@ -832,14 +833,14 @@ async function scanPhoto(file) {
   // assume the card roughly fills the photo; take the largest centered card-shaped box
   let w = W, h = W / ar; if (h > H) { h = H; w = H * ar; }
   const rect = { x: (W - w) / 2, y: (H - h) / 2, w, h };
-  status('Reading photo…');
+  setStatus('Reading photo…');
   try {
     // the centered box spans the photo: look for a card 60–105% of its size (on a real photo of a card filling
     // ~79% of the frame this found it within 2%; going down to 35% picked up false edge pairs)
     const { card, text } = await identifyNearGuide(img, rect, W, H, {}, { sizes: [0.6, 1.05] });
-    if (card) { beep(); showResult(cache(card), text); status(''); }
-    else status(text ? `Couldn't match "${text}" — crop the photo to the card, or tap Type` : 'No card name found in photo');
-  } catch (e) { status('Error: ' + e.message); }
+    if (card) { beep(); showResult(cache(card), text); setStatus(''); }
+    else setStatus(text ? `Couldn't match "${text}" — crop the photo to the card, or tap Type` : 'No card name found in photo');
+  } catch (e) { setStatus('Error: ' + e.message); }
   URL.revokeObjectURL(img.src);
 }
 
@@ -907,7 +908,7 @@ function setTrade(cardId, foil, n) {
 function alsoToCollection(dest) {
   return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection' && state.decks.some((d) => d.id === dest);
 }
-function addScanned(card, { quiet } = {}) {
+function addScanned(card, { quiet } = /** @type {{ quiet?: boolean }} */ ({})) {
   const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
   const entry = { cardId: card.id, foil, t: Date.now(), dest };
   if (also) entry.alsoColl = true; // so Undo takes it out of the collection too
@@ -1012,7 +1013,7 @@ function manualEntry(prefill = '') {
 }
 
 // ---------------------------------------------------------------- recent list
-function cardRow(entry, { qtyControls, extra = '', sub = '' } = {}) {
+function cardRow(entry, { qtyControls, extra = '', sub = '' } = /** @type {{ qtyControls?: boolean, extra?: string, sub?: string }} */ ({})) {
   const c = state.cards[entry.cardId];
   if (!c) return '';
   const unit = unitPrice(c, entry.foil), qty = Number(entry.qty ?? 1) || 0;
@@ -1212,7 +1213,7 @@ function tradeHtml(c) {
 }
 
 // ---------------------------------------------------------------- card detail
-async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
+async function openCard(cardId, { afterAdd, defaultDest, printFilter } = /** @type {{ afterAdd?: Function, defaultDest?: string, printFilter?: string }} */ ({})) {
   const my = ++modalSeq; // a newer openCard or closing the popup makes this load stale
   let c = state.cards[cardId];
   showModal(`<p class="muted">Loading…</p>`);
@@ -1282,7 +1283,7 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
     session cache (printsCache), the same load-every-page loop, the same staleness check against `my` (a
     newer modal load makes this one stale) and the same debounced filter. `onPick(id)` runs when the user
     picks a printing (a non-empty value). */
-async function wirePrintingPicker(c, my, { initialFilter, onPick } = {}) {
+async function wirePrintingPicker(c, my, { initialFilter, onPick } = /** @type {{ initialFilter?: string, onPick?: (id: string) => void }} */ ({})) {
   if (!c.prints_uri) return;
   // load printings: every page (basic lands have over a thousand), redrawing the list as pages arrive.
   // A complete list is kept for the session per card, so picking another printing doesn't load it all again.
@@ -1774,7 +1775,7 @@ function toCsv(entries) {
 /** Another app's export format — 'moxfield', 'archidekt', 'manabox' or 'text' — as the file's text.
     entries are deck cards ({ board }) or collection entries ({ trade? }); a card not in the cache is
     skipped, like toCsv. boards: the entries are a deck's, so the text list groups them by board. */
-function exportText(format, entries, { boards } = {}) {
+function exportText(format, entries, { boards } = /** @type {{ boards?: boolean }} */ ({})) {
   const rows = entries.filter((e) => state.cards[e.cardId]);
   if (format === 'text') {
     const line = (e) => {
@@ -1822,7 +1823,7 @@ const EXPORTS = [
   ['text', 'Copy text list', 'Paste into Moxfield’s or Archidekt’s deck import'],
 ];
 /** "Export CSV" grew into a chooser: which app is this list for? */
-function openExport(name, entries, { deck } = {}) {
+function openExport(name, entries, { deck } = /** @type {{ deck?: boolean }} */ ({})) {
   const expId = (k) => 'exp' + k[0].toUpperCase() + k.slice(1);
   showModal(`<h2>Export ${esc(name)}</h2>${EXPORTS.map(([k, label, hint]) => `
     <button class="btn export-btn" id="${expId(k)}" data-exp="${k}"><span>${label}</span><small>${hint}</small></button>`).join('')}`);
@@ -1963,8 +1964,7 @@ function parseList(text) {
     out.push(item);
   });
   const items = out.filter((x) => x.name);
-  items.format = format || 'text'; // which app's export this was (the import report names it)
-  return items;
+  return Object.assign(items, { format: format || 'text' }); // which app's export this was (the import report names it)
 }
 /** Whether a row's name is this card: accents and Æ folded ("Lim-Dul" is "Lim-Dûl"), and either face of a
     split or double-faced card ("Ice" is "Fire // Ice"). */
@@ -2161,14 +2161,14 @@ function renderAll() { renderDestSelect(); renderRecent(); renderCollection(); r
 
 // qty buttons and card opening via delegation
 document.addEventListener('click', (e) => {
-  const q = e.target.closest('[data-q]');
+  const q = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-q]'));
   if (q) {
     const li = q.closest('li'), id = li.dataset.id, foil = li.dataset.foil === '1', delta = +q.dataset.q;
     const inDeck = q.closest('#deckDetail'); const dest = inDeck ? openDeckId : 'collection';
     if (delta > 0) addTo(dest, id, foil, 1, li.dataset.board || 'main'); else removeFrom(dest, id, foil, 1, li.dataset.board || 'main');
     renderAll(); return;
   }
-  const o = e.target.closest('[data-open]');
+  const o = /** @type {HTMLElement} */ (e.target).closest('[data-open]');
   if (o) openFromEl(o);
 });
 /** Open the card an element points at (data-open), adding to the open deck by default when in the Decks view. */
@@ -2178,7 +2178,7 @@ function openFromEl(o) {
 // keyboard: Enter or Space on a focusable card link (role="button", e.g. Stats card names) opens it like a tap
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  const o = e.target.closest?.('[data-open][role="button"]');
+  const o = /** @type {HTMLElement} */ (e.target).closest?.('[data-open][role="button"]');
   if (!o) return;
   e.preventDefault(); // Space would otherwise scroll the page
   openFromEl(o);

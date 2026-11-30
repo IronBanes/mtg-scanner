@@ -2665,7 +2665,7 @@ test('the deck view badges cards that other decks run too, with short when they 
   assert.match(html, /<span class="badge shared" title="In Burn, Elves">2 decks<\/span>/);
   assert.ok(!html.includes('badge shared short'), 'nothing short any more');
   // a card in one deck only gets no badge
-  const opt = a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
+  a.call('cache', card('opt', { name: 'Opt', oracle_id: 'opt-oracle' }));
   a.call('addTo', burn.id, 'opt', false, 1);
   a.call('renderDeckDetail');
   html = a.element('#deckDetail').innerHTML;
