@@ -203,6 +203,212 @@ test('import matches results around missing entries and reports unresolved names
   assert.equal(reports.at(-1), 'Imported 6 cards. Not found: Nonsense');
 });
 
+test('parseList reads ManaBox CSV (BOM, quoted name, foil, board, trade) and names the format', () => {
+  const a = app();
+  const csv = '\uFEFFName,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID\r\n'
+    + '"Sol, Ring",c21,Commander 2021,263,normal,uncommon,2,mb-1,11111111-1111-1111-1111-111111111111\r\n'
+    + 'Sol Ring,c21,Commander 2021,263,etched,uncommon,1,mb-2,22222222-2222-2222-2222-222222222222\r\n'
+    + 'Opt,m21,M21,71,normal,common,3,mb-3,\r\n';
+  const items = a.call('parseList', csv);
+  assert.equal(items.format, 'ManaBox');
+  assert.deepEqual(json(items), [
+    { qty: 2, name: 'Sol, Ring', set: 'c21', cn: '263', foil: false, board: 'main', id: '11111111-1111-1111-1111-111111111111' },
+    { qty: 1, name: 'Sol Ring', set: 'c21', cn: '263', foil: true, board: 'main', id: '22222222-2222-2222-2222-222222222222' },
+    { qty: 3, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'main' },
+  ]);
+});
+
+test('parseList reads Moxfield CSV: code Edition, etched foil, tradelist count', () => {
+  const a = app();
+  const csv = '"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number","Alter","Proxy","Purchase Price"\r\n'
+    + '4,2,"Sol Ring",c21,Near Mint,English,,,"tag",263,,,\r\n'
+    + '1,0,"Alela, Artful Provocateur",c21,Near Mint,English,etched,,2024,1,,,\r\n';
+  const items = a.call('parseList', csv);
+  assert.equal(items.format, 'Moxfield');
+  assert.deepEqual(json(items), [
+    { qty: 4, name: 'Sol Ring', set: 'c21', cn: '263', foil: false, board: 'main', trade: 2 },
+    { qty: 1, name: 'Alela, Artful Provocateur', set: 'c21', cn: '1', foil: true, board: 'main' },
+  ]);
+});
+
+test('parseList reads Archidekt CSV: category board (first of several wins), finish, scryfall id', () => {
+  const a = app();
+  const csv = 'Quantity,Name,Finish,Condition,Date Added,Language,Purchase Price,Tags,Edition Name,Edition Code,Multiverse Id,Scryfall ID,MTGO ID,Collector Number,Mtg Arena ID,Category\r\n'
+    + '1,"Sol, Ring",Normal,Near Mint,2024-01-01,English,,,Commander 2021,c21,,33333333-3333-3333-3333-333333333333,,263,,Commander\r\n'
+    + '2,Sol Ring,Foil,Near Mint,2024-01-01,English,,,Commander 2021,c21,,,,263,,Commander,Ramp\r\n'
+    + '3,Opt,Normal,Near Mint,2024-01-01,English,,,Core Set 2021,m21,,,,71,,Maybeboard\r\n';
+  const items = a.call('parseList', csv);
+  assert.equal(items.format, 'Archidekt');
+  assert.deepEqual(json(items), [
+    { qty: 1, name: 'Sol, Ring', set: 'c21', cn: '263', foil: false, board: 'commander', id: '33333333-3333-3333-3333-333333333333' },
+    { qty: 2, name: 'Sol Ring', set: 'c21', cn: '263', foil: true, board: 'commander' },
+    { qty: 3, name: 'Opt', set: 'm21', cn: '71', foil: false, board: 'maybe' },
+  ]);
+});
+
+test('parseList reads Deckbox CSV: full set name Edition gives no set; card number is not the name', () => {
+  const a = app();
+  const csv = 'Count,Tradelist Count,Name,Edition,Card Number,Condition,Language,Foil,Signed,Artist Proof,Altered Art,Misprint,Promo,Textless,My Price\r\n'
+    + '2,1,Sol Ring,Commander 2021,263,Near Mint,English,,Gilberto Lopes,,,,,,\r\n'
+    + '1,0,"Alela, Artful Provocateur",Commander 2021,1,Near Mint,English,foil,,,,,,, \r\n';
+  const items = a.call('parseList', csv);
+  assert.equal(items.format, 'Deckbox');
+  assert.deepEqual(json(items), [
+    { qty: 2, name: 'Sol Ring', set: '', cn: '263', foil: false, board: 'main', setName: 'Commander 2021', trade: 1 },
+    { qty: 1, name: 'Alela, Artful Provocateur', set: '', cn: '1', foil: true, board: 'main', setName: 'Commander 2021' },
+  ]);
+  // a plain CSV export (ours) is still recognized as such, and its rows unchanged
+  const plain = a.call('parseList', 'Count,Name\r\n2,Sol Ring');
+  assert.equal(plain.format, 'CSV');
+  assert.deepEqual(json(plain), [{ qty: 2, name: 'Sol Ring', set: '', cn: '', foil: false, board: 'main' }]);
+  // a pasted text list keeps its shape and gets no format label
+  const text = a.call('parseList', '1 Sol Ring (C21) 263 *E* [Ramp] ^Tag,#color^');
+  assert.equal(text.format, 'text');
+  assert.deepEqual(json(text), [{ qty: 1, name: 'Sol Ring', set: 'c21', cn: '263', foil: true, board: 'main' }]);
+});
+
+test('review: quotes inside a quoted cell, a code-like Deckbox set name, and "Etched Foil" finishes', () => {
+  const a = app();
+  assert.deepEqual(json(a.call('splitCsv', '1,"""Ach! Hans, Run!""",unf')), ['1', '"Ach! Hans, Run!"', 'unf']);
+  const deckbox = 'Count,Tradelist Count,Name,Edition,Card Number,Foil\r\n1,0,Ornithopter,Mirage,1,\r\n';
+  assert.equal(json(a.call('parseList', deckbox))[0].set, '', 'a set name that looks like a code is still a name');
+  const fin = (f) => json(a.call('parseList', `Quantity,Name,Finish\r\n1,Opt,${f}`))[0].foil;
+  assert.deepEqual(['Etched Foil', 'FOIL', 'Normal', 'nonfoil', 'Non-Foil', ''].map(fin), [true, true, false, false, false, false]);
+});
+
+test('review (Sonnet): Deckbox set names become codes, so rows import the exact printing', async () => {
+  const reports = [];
+  const a = app({ route: (url, body) => {
+    if (url.pathname === '/sets') return ok({ data: [{ code: 'c21', name: 'Commander 2021' }, { code: 'mir', name: 'Mirage' }] });
+    if (url.pathname === '/cards/collection') {
+      assert.deepEqual(body.identifiers, [{ set: 'c21', collector_number: '263' }, { set: 'mir', collector_number: '1' }, { name: 'Opt' }]);
+      return ok({ data: [card(), card('orni', { name: 'Ornithopter' }), card('opt', { name: 'Opt' })] });
+    }
+    return failure(404);
+  } });
+  const csv = 'Count,Tradelist Count,Name,Edition,Card Number,Foil\r\n2,0,Sol Ring,Commander 2021,263,\r\n1,0,Ornithopter,Mirage,1,\r\n1,0,Opt,Some Unknown Set,5,\r\n';
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.equal(a.requests.filter((r) => r.url.pathname === '/sets').length, 1, 'the set list is fetched once');
+  assert.equal(reports.at(-1), 'Deckbox CSV: imported 4 cards. 1 matched by name only — check their printings.', 'an unknown set name is flagged');
+});
+
+test('review (Sonnet): a row marks at most its own copies for trade; any category can name the board; a blank line before the header', async () => {
+  const route = (url, body) => (url.pathname === '/cards/collection' ? ok({ data: body.identifiers.map(() => card()) }) : failure(404));
+  const a = app({ route });
+  a.call('addTo', 'collection', 'sol-ring', false, 5);
+  await a.call('importList', 'Count,Tradelist Count,Name,Edition\r\n1,3,Sol Ring,c21\r\n', 'collection', () => {});
+  assert.deepEqual([a.state().collection[0].qty, a.state().collection[0].trade], [6, 1]);
+  assert.equal(json(a.call('parseList', 'Quantity,Name,Category\r\n1,Sol Ring,"Ramp,Commander"'))[0].board, 'commander');
+  const items = a.call('parseList', '\r\n\r\nQuantity,Name,Edition Code\r\n2,Opt,m21');
+  assert.equal(items.format, 'Archidekt');
+  assert.deepEqual(json(items), [{ qty: 2, name: 'Opt', set: 'm21', cn: '', foil: false, board: 'main' }]);
+});
+
+test('review: a set and number that point at another card fall back to the row\'s name', async () => {
+  const reports = [];
+  const a = app({ route: (url) => {
+    if (url.pathname === '/cards/collection') return ok({ data: [card('well', { name: 'Wellspring' }), card('fire', { name: 'Fire // Ice' })] });
+    if (url.searchParams.get('fuzzy') === 'Ornithopter') return ok(card('orni', { name: 'Ornithopter' }));
+    return failure(404);
+  } });
+  const csv = 'Quantity,Name,Set code,Collector number\r\n1,Ornithopter,mir,288\r\n1,Fire,mh2,290\r\n';
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.deepEqual(json(a.state().collection.map((e) => e.cardId)).sort(), ['fire', 'orni'], 'not Wellspring; a split card matches its front name');
+  assert.match(reports.at(-1), /1 matched by name only/);
+});
+
+test('review (Sonnet 2): split names look up by front face; folded accents and back faces still match; ids are trusted', async () => {
+  const a = app({ route: (url, body) => {
+    if (url.pathname === '/cards/collection') {
+      assert.deepEqual(body.identifiers, [
+        { name: 'Fire', set: 'dmr' }, { name: 'Fire' },
+        { set: 'ice', collector_number: '1' }, { set: 'dmr', collector_number: '2' },
+        { id: '44444444-4444-4444-4444-444444444444' },
+      ]);
+      return ok({ data: [
+        card('fire1', { name: 'Fire // Ice' }), card('fire2', { name: 'Fire // Ice' }),
+        card('limdul', { name: 'Lim-Dûl the Necromancer' }), card('fire3', { name: 'Fire // Ice' }),
+        card('alt', { name: 'Sol Ring' }),
+      ] });
+    }
+    return failure(404);
+  } });
+  const csv = 'Quantity,Name,Set code,Collector number,Scryfall ID\r\n'
+    + '1,Fire // Ice,dmr,,\r\n1,Fire // Ice,,,\r\n'
+    + '1,Lim-Dul the Necromancer,ice,1,\r\n1,Ice,dmr,2,\r\n'
+    + '1,A-Sol Ring (tagged),,,44444444-4444-4444-4444-444444444444\r\n';
+  const reports = [];
+  await a.call('importList', csv, 'collection', (m) => reports.push(m));
+  assert.deepEqual(json(a.state().collection.map((e) => e.cardId)), ['fire1', 'fire2', 'limdul', 'fire3', 'alt']);
+  assert.equal(reports.at(-1), 'CSV: imported 5 cards.', 'none of these counts as matched by name only');
+});
+
+test('importList sends the exact printing for rows that carry one and falls back by name', async () => {
+  const reports = [];
+  const a = app({ route: (url, body) => {
+    if (url.pathname === '/cards/collection') {
+      assert.deepEqual(body.identifiers, [
+        { id: '11111111-1111-1111-1111-111111111111' },
+        { set: 'c21', collector_number: '263' },
+        { name: 'Sol Ring' },
+      ]);
+      // found cards come back in order, not_found ones omitted — the { set, collector_number } row is missing
+      return ok({ data: [card('mox', { name: 'Sol Ring' }), card('other', { name: 'Sol Ring' })], not_found: [{ set: 'c21', collector_number: '263' }] });
+    }
+    if (url.searchParams.get('fuzzy') === 'Sol Ring') return ok(card('sol-ring'));
+    return failure(404);
+  } });
+  const d = a.call('createDeck', 'Import');
+  const csv = 'Quantity,Name,Edition Code,Scryfall ID,Collector Number,Category\r\n'
+    + '1,Sol Ring,c21,11111111-1111-1111-1111-111111111111,,Commander\r\n'
+    + '2,Sol Ring,c21,,263,Commander\r\n'
+    + '1,Sol Ring,,,,\r\n';
+  a.call('showModal', '<h2>Import list</h2>'); // as importDialog leaves it
+  await a.call('importList', csv, d.id, (m) => reports.push(m));
+  assert.deepEqual(a.requests[0].body.identifiers[0], { id: '11111111-1111-1111-1111-111111111111' });
+  assert.deepEqual(a.requests[0].body.identifiers[1], { set: 'c21', collector_number: '263' });
+  // the retried row is added after the chunk's direct matches (its fuzzy lookup runs after the batch)
+  assert.deepEqual(json(d.cards), [
+    { cardId: 'mox', qty: 1, foil: false, board: 'commander' },
+    { cardId: 'other', qty: 1, foil: false, board: 'main' },
+    { cardId: 'sol-ring', qty: 2, foil: false, board: 'commander' },
+  ]);
+  assert.equal(reports.at(-1), 'Archidekt CSV: imported 4 cards. 1 matched by name only — check their printings.');
+  // review: the dialog stays open so that note can be read (it used to close with a plain toast)
+  assert.ok(!a.element('#modal').classList.contains('hidden'));
+});
+
+test('importList lands trade counts in the collection (clamped to qty) and ignores them for decks', async () => {
+  const route = (url, body) => {
+    if (url.pathname === '/cards/collection') return ok({ data: body.identifiers.map(() => card()) });
+    return failure(404);
+  };
+  const mox = 'Count,Tradelist Count,Name,Edition,Foil,Collector Number\r\n4,3,Sol Ring,c21,,263\r\n';
+  const coll = app({ route });
+  await coll.call('importList', mox, 'collection', () => {});
+  const entry = coll.state().collection[0];
+  assert.equal(json({ ...entry, added: 0 }).added, 0); // added exists (a timestamp), trade rides along
+  assert.deepEqual(json({ cardId: entry.cardId, foil: entry.foil, qty: entry.qty, trade: entry.trade }),
+    { cardId: 'sol-ring', foil: false, qty: 4, trade: 3 });
+  assert.equal(entry.trade, 3);
+  // a trade count above the owned qty is clamped by setTrade
+  const deckApp = app({ route });
+  const d = deckApp.call('createDeck', 'Deck');
+  await deckApp.call('importList', mox, d.id, () => {});
+  assert.deepEqual(json(deckApp.state().collection), [], 'decks ignore trade counts');
+  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: false, qty: 4, board: 'main' }]);
+  const clamped = app({ route });
+  await clamped.call('importList', 'Count,Tradelist Count,Name,Edition\r\n1,9,Sol Ring,c21\r\n', 'collection', () => {});
+  assert.equal(clamped.state().collection[0].qty, 1);
+  assert.equal(clamped.state().collection[0].trade, 1, 'never more for trade than owned');
+  // two rows of one printing and finish merge into one entry, trades adding up
+  const merge = app({ route });
+  await merge.call('importList', 'Count,Tradelist Count,Name,Edition\r\n2,1,Sol Ring,c21\r\n3,2,Sol Ring,c21\r\n', 'collection', () => {});
+  assert.equal(merge.state().collection.length, 1);
+  assert.equal(merge.state().collection[0].qty, 5);
+  assert.equal(merge.state().collection[0].trade, 3);
+});
+
 test('second batch failure leaves existing quantities intact and allows a safe retry', async () => {
   let fail = true;
   const reports = [];
