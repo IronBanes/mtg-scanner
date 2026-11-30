@@ -457,6 +457,52 @@ test('review (Claude): with only a year read, a printing is picked only when it 
   assert.ok(!a.requests.some((r) => (r.url.searchParams.get('q') || '').includes('cn:undefined')));
 });
 
+test('review (Sonnet): printing picks stay safe: no number-only guesses, no modern years, no misread numbers', async () => {
+  const a = app({ route: (url) => {
+    const q = url.searchParams.get('q') || '';
+    if (url.pathname === '/cards/search' && q.includes('cn:123')) {
+      return ok({ data: [card('old-123', { name: 'Opt', oracle_id: 'opt-oracle', released_at: '1999-01-01' }), card('cmr-123', { name: 'Opt', oracle_id: 'opt-oracle', released_at: '2020-11-20' })] });
+    }
+    return failure(404);
+  } });
+  const opt = { name: 'Opt', oracle_id: 'opt-oracle' };
+  assert.equal(await a.call('printingByNumber', opt, '123', undefined), null, 'two printings share #123 and no year was read: no guess');
+  assert.equal(json(a.call('parseOldLine', '2002/350 Wizards')).num, undefined, 'a 4-digit "number" is a misread year');
+  // a modern card whose set code didn't read: its "© 2021" line must not trigger a year-only pick
+  const b = app({
+    ocr: ['Sol Ring', 'nothing useful', 'TM & © 2021 Wizards of the Coast 0263'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card()) : url.pathname === '/cards/search' ? ok({ data: [card('other-2021')] }) : failure(404)),
+  });
+  const r = await b.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(r.card.id, 'sol-ring', 'kept the name match');
+  assert.ok(!b.requests.some((x) => x.url.pathname === '/cards/search'), 'no printing search for a 2015+ year');
+});
+
+test('review (Sonnet): auto-scan confirms by card, so two frames picking different printings still add it', async () => {
+  // frame 1 picks printing A, frame 2 printing B of the same card (a noisy bottom-line read): added on frame 2
+  let n = 0;
+  const a = app({ mediaDevices: { getUserMedia: async () => ({ getVideoTracks: () => [] }) }, ocr: ['Sol Ring', 'Sol Ring'],
+    route: () => ok(card(++n === 1 ? 'print-a' : 'print-b')) });
+  Object.assign(a.state().settings, { exact: false, sound: false });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280, play: async () => {} });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  // make each frame's lookup miss the name cache, so the route returns a different printing per frame
+  a.eval('lookupCache.has = () => false');
+  await a.element('#autoBtn').onclick();
+  try { for (let f = 0; f < 2; f++) { if (f) a.advance(150); await new Promise((r) => setImmediate(r)); } }
+  finally { a.element('#autoBtn').onclick(); a.flush(); }
+  assert.equal(a.state().recent.length, 1, 'added on the second frame');
+  assert.equal(a.state().recent[0].cardId, 'print-b', 'the confirming frame’s printing');
+});
+
+test('review (Sonnet): "also add to my collection" skips the collection when the deck no longer exists', () => {
+  const a = app();
+  a.call('cache', card());
+  Object.assign(a.state().settings, { alsoCollection: true, dest: 'deleted-deck' });
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(a.state().collection.length, 0);
+});
+
 test('review (Claude): a network error in printingByNumber is not remembered, so the next scan retries', async () => {
   let down = true;
   const ons = card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' });

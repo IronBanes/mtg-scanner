@@ -534,7 +534,7 @@ function parseSetLine(text) {
     4-digit year 1993–2030 in the text — a range "1993-2002" means 2002, when this printing was made. */
 function parseOldLine(text) {
   const t = String(text);
-  const num = (t.match(/\b0*(\d{1,4})\s*\/\s*\d{1,4}\b/) || [])[1];
+  const num = (t.match(/\b0*(\d{1,3})\s*\/\s*\d{1,3}\b/) || [])[1]; // "2002/350" is a misread year, not a number
   const years = [...t.matchAll(/\b(\d{4})\b/g)].map((m) => Number(m[1])).filter((y) => y >= 1993 && y <= 2030);
   return { num, year: years.length ? years[years.length - 1] : undefined };
 }
@@ -556,7 +556,9 @@ async function printingByNumber(card, num, year) {
     const inYear = year ? rows.filter((p) => Number(String(p.released_at || '').slice(0, 4)) === year) : [];
     // with a number: the printing from that year, else the first; with only a year (the tiny number was
     // unreadable): only when exactly one paper printing came out that year, never a guess between several
-    printing = num ? (inYear[0] || rows[0] || null) : (inYear.length === 1 ? inYear[0] : null);
+    // with a number: that year's printing, else the only one with that number (a number alone can match modern
+    // reprints too, so never pick between several); with only a year: only when exactly one came out that year
+    printing = num ? (inYear[0] || (rows.length === 1 ? rows[0] : null)) : (inYear.length === 1 ? inYear[0] : null);
   } catch (e) {
     if (e.status !== 404) return null; // a network hiccup: keep the name match now, but don't remember "none"
   }
@@ -630,7 +632,9 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
         const oldCanvas = cropForOcr(src, rect, OLD_SET_ZONE, 900);
         const r3 = await w.recognize(oldCanvas);
         const { num: oldNum, year } = parseOldLine(r3.data.text);
-        if (oldNum || year) {
+        // set codes are printed since 2015 (M15): a later copyright year means a modern card whose set code just
+        // didn't read, and its year would pick some other printing, so only older years are used
+        if ((oldNum || year) && !(year >= 2015)) {
           const p = await printingByNumber(card, oldNum, year);
           if (p) card = p;
         }
@@ -798,7 +802,9 @@ async function loopAuto() {
       } else {
         cam.misses = 0;
         // need the same card twice in a row; re-add the same name only after the frame changed
-        if (cam.lastSeen === card.id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
+        // two frames must agree on the card (oracle id), not the printing: the printing comes from a small, noisy
+        // bottom-line read on older cards and can differ between frames; the confirming frame's printing is added
+        if (cam.lastSeen === card.oracle_id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
           const s = cache(card); addScanned(s, { quiet: true }); beep();
           cam.lastAdded = card.oracle_id; cam.gap = false;
           outline('found'); status(`✓ ${s.name} — ${money(unitPrice(s, foilOn()))}. Next card!`);
@@ -809,7 +815,7 @@ async function loopAuto() {
         } else if (!$('#camera').classList.contains('found')) {
           outline(null); // the card already added is still in view: nothing to hold still for
         }
-        cam.lastSeen = card.id;
+        cam.lastSeen = card.oracle_id;
       }
     } catch (e) { status('Error: ' + e.message); await sleep(800); }
     finally { cam.busy = false; }
@@ -894,7 +900,7 @@ function setTrade(cardId, foil, n) {
 /** Settings → "When adding to a deck, also add to my collection": true when adding to dest should also add the
     same copies to the collection (a deck destination only; adding to the collection itself is unchanged). */
 function alsoToCollection(dest) {
-  return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection';
+  return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection' && state.decks.some((d) => d.id === dest);
 }
 function addScanned(card, { quiet } = {}) {
   const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
@@ -1493,7 +1499,7 @@ function openSettings() {
   showModal(`<h2>Settings & backup</h2>
     <label class="toggle"><input type="checkbox" id="setSound" ${state.settings.sound ? 'checked' : ''}> Beep when a card is recognized</label>
     <label class="toggle"><input type="checkbox" id="setAlsoColl" ${state.settings.alsoCollection ? 'checked' : ''}> When adding to a deck, also add to my collection</label>
-    <p class="muted">Scans, Add in a card's popup, and “Add all to…” then put the same copies in your collection too, and Undo takes them out of both. Importing a deck list never does.</p>
+    <p class="muted">Scans, Add in a card's popup, and “Add all to…” then put the same copies in your collection too (Undo on a scan takes it out of both). Importing a deck list never does.</p>
     <label class="toggle"><input type="checkbox" id="setOldCards" ${state.settings.oldCards ? 'checked' : ''}> Scanning old cards (1993–2003)</label>
     <p class="muted">Auto-scan then also tries the old-card name reading on every frame. It's slower, so leave it off for newer cards. The shutter and Photo buttons always try it.</p>
     <p class="muted">“Exact printing” on the Scan tab also reads the set code / collector number at the bottom of newer cards (2015+) so the right version and price are picked. Turn it off for faster scanning.</p>
