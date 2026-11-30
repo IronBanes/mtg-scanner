@@ -1422,7 +1422,7 @@ function matchesCollFilters(entry, card, f = collFilters) {
     const chip = (k) => (k === 'C' ? !colors.length : k === 'M' ? colors.length > 1 : colors.includes(k));
     if (!f.colors.some(chip)) return false;
   }
-  if (f.type && !String(card.type || '').split(' // ')[0].includes(f.type)) return false;
+  if (f.type && !new RegExp(`\\b${f.type}\\b`).test(String(card.type || '').split(' // ')[0])) return false; // a whole word
   if (f.rarity) { // "other" = everything past the four (special, bonus)
     const other = !(card.rarity in RARITY_RANK);
     if (f.rarity === 'other' ? !other : card.rarity !== f.rarity) return false;
@@ -1508,8 +1508,11 @@ function renderCollection() {
   else list.sort((a, b) => (b.added || 0) - (a.added || 0));
   const ctx = sharedContext(); // once per render, not per row
   const shown = list.reduce((s, e) => s + unitPrice(C(e), e.foil) * e.qty, 0); // the value of the shown copies
-  $('#collList').innerHTML = (f || activeFilterCount() ? `<p class="muted" id="collShown">Showing ${list.length} of ${inView.length} · ${money(shown)}</p>` : '')
-    + (list.length ? list.map((e) => {
+  // the summary sits above the list (a <p> can't live inside the <ul>), hidden when nothing filters
+  const filtering = !!(f || activeFilterCount());
+  $('#collShown').textContent = filtering ? `Showing ${list.length} of ${inView.length} · ${money(shown)}` : '';
+  $('#collShown').classList.toggle('hidden', !filtering);
+  $('#collList').innerHTML = (list.length ? list.map((e) => {
     const c = state.cards[e.cardId];
     const uses = c ? deckUses(c.oracle_id, ctx) : [];
     // the shared badge goes after the trade badge, on the same name line; its title lists the decks

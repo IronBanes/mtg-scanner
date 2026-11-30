@@ -2034,13 +2034,14 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   const ids = () => [...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
   a.call('renderCollection');
   assert.deepEqual(ids(), ['elf', 'sol-ring']); // recent: added last first
-  assert.ok(!a.element('#collList').innerHTML.includes('id="collShown"'), 'no summary when nothing filters');
+  assert.ok(a.element('#collShown').classList.contains('hidden'), 'no summary when nothing filters');
   assert.match(a.element('#collStats').innerHTML, /<b>\$7\.00<\/b><span>Total value/, 'the stats header stays the whole collection');
   // a type filter on the front face
   a.eval('collFilters.type = "Creature"');
   a.call('renderCollection');
   assert.deepEqual(ids(), ['elf']);
-  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 1 of 2 · \$2\.00<\/p>/, 'entries, then the value of the shown copies');
+  assert.equal(a.element('#collShown').textContent, 'Showing 1 of 2 · $2.00', 'entries, then the value of the shown copies');
+  assert.ok(!a.element('#collShown').classList.contains('hidden'));
   assert.match(a.element('#collStats').innerHTML, /<b>\$7\.00<\/b><span>Total value/, 'stats still the whole collection while filtered');
   // the text box also matches the set code and the set name
   a.eval('collFilters.type = ""');
@@ -2054,10 +2055,11 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   a.element('#collFilter').value = 'zzz';
   a.call('renderCollection');
   assert.match(a.element('#collList').innerHTML, /Nothing matches\./);
-  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 0 of 2 · \$0\.00<\/p>/);
+  assert.equal(a.element('#collShown').textContent, 'Showing 0 of 2 · $0.00');
+  assert.ok(!a.element('#collShown').classList.contains('hidden'));
   a.element('#collFilter').value = '';
   a.call('renderCollection');
-  assert.ok(!a.element('#collList').innerHTML.includes('id="collShown"'), 'hidden again once nothing filters');
+  assert.ok(a.element('#collShown').classList.contains('hidden'), 'hidden again once nothing filters');
   // a re-render of everything (scan, add, remove, import, restore) keeps the current filters
   a.eval('collFilters.colors = ["C"]');
   a.call('renderAll');
@@ -2121,7 +2123,8 @@ test('the Filters panel: open it, chips toggle aria-pressed, Clear resets, the b
 
   chips.C.onclick(); // colorless: both Sol Ring entries
   assert.deepEqual(ids(), ['sol-ring', 'sol-ring']);
-  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 2 of 3 · \$10\.00<\/p>/, '2× $2.50 + 1× $5.00');
+  assert.equal(a.element('#collShown').textContent, 'Showing 2 of 3 · $10.00', '2× $2.50 + 1× $5.00');
+  assert.ok(!a.element('#collShown').classList.contains('hidden'));
   a.element('#fRarity').onchange({ target: { value: 'uncommon' } });
   assert.equal(btn.textContent, 'Filters (2)');
   a.element('#fFinish').onchange({ target: { value: 'foil' } }); // the foil copy only
