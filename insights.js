@@ -352,7 +352,6 @@ function statsHtml(d) {
   const [lo, hi] = a.landAdvice;
   const landNote = a.total ? (a.lands < lo ? `<span class="warn">Low — about ${lo}–${hi} is typical.</span>` : a.lands > hi ? `<span class="warn">High — about ${lo}–${hi} is typical.</span>` : `<span class="ok">Right in the usual ${lo}–${hi} range.</span>`) : '';
   const colorRows = COLORS.filter((c) => a.pips[c] || a.sources[c]).map((c) => {
-    const ratio = a.pips[c] ? a.sources[c] / a.pips[c] : 1;
     const flag = a.pips[c] && a.sources[c] < Math.min(10, Math.ceil(a.pips[c] / 3)) ? ' <span class="warn">few sources</span>' : '';
     return `<tr><td><span class="pip pip-${c}">${c}</span> ${COLOR_NAMES[c]}</td><td>${a.pips[c]}</td><td>${a.sources[c]}${flag}</td></tr>`;
   }).join('');

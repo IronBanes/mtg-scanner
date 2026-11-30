@@ -4,8 +4,14 @@ Vanilla-JS phone web app (PWA, no build step) for scanning, pricing and tracking
 Served by GitHub Pages from `main`: https://ironbanes.github.io/mtg-scanner/ (installed on iPhone via Safari).
 
 ## Checks
-- `npm test` (node --test). Tests run the app in a vm sandbox: `tests/harness.cjs`
-  (`app({ insights: true, all, route })`). Add new tests in that style.
+- `npm run check` runs all three (CI runs them on every PR and push to main: `.github/workflows/ci.yml`):
+  - `npm run lint`: ESLint (`eslint.config.mjs`).
+  - `npm run typecheck`: `tsc` checks app.js + insights.js as one global scope, lenient (no strict
+    nulls). Type an options default with `= /** @type {{ a?: string }} */ ({})`; add browser
+    globals the checker can't see to `types/globals.d.ts`. sw.js is linted and tested, not typed.
+  - `npm test` (node --test). Tests run the app in a vm sandbox: `tests/harness.cjs`
+    (`app({ insights: true, all, route })`). Add new tests in that style.
+- Run `npm install` once for the dev tools (nothing ships: the app itself has no dependencies).
 - Browser check: the `mtg-scanner` launch config serves on port 8765 (8766 if busy). Check at phone width.
 
 ## Rules
