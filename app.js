@@ -495,6 +495,9 @@ function thresholdCanvas(c, binarize) {
 
 const NAME_ZONE = { x: 0.05, y: 0.025, w: 0.75, h: 0.095 };
 const SET_ZONE = { x: 0.03, y: 0.89, w: 0.47, h: 0.085 };
+// Pre-2015 cards print no set code: "347/350" and "™ & © 1993-2002 Wizards…" sit in the full-width
+// bottom strip, centred or to the right, so the left-half SET zone usually misses them.
+const OLD_SET_ZONE = { x: 0.06, y: 0.88, w: 0.88, h: 0.105 };
 const NAME_VARIANTS = [
   { zone: NAME_ZONE, bin: false },
   { zone: NAME_ZONE, bin: true },
@@ -524,6 +527,36 @@ function parseSetLine(text) {
   const hasCode = !/ILLUS|WIZARDS/.test(t);
   const sets = !hasCode ? [] : [...t.matchAll(/\b([A-Z0-9]{3,5})\b\s*[•·*.\-]?\s*(?:EN|EM|FN|ENG)?\b/g)].map((m) => m[1]).filter((s) => /[A-Z]/.test(s) && !['EN', 'ENG', 'TM'].includes(s));
   return { num, sets };
+}
+
+/** The bottom strip of a card printed before set codes (about 1997–2014): a collector number and a
+    copyright year. `num` is the first half of an N/M pair (leading zeros dropped), `year` the LAST
+    4-digit year 1993–2030 in the text — a range "1993-2002" means 2002, when this printing was made. */
+function parseOldLine(text) {
+  const t = String(text);
+  const num = (t.match(/\b0*(\d{1,4})\s*\/\s*\d{1,4}\b/) || [])[1];
+  const years = [...t.matchAll(/\b(\d{4})\b/g)].map((m) => Number(m[1])).filter((y) => y >= 1993 && y <= 2030);
+  return { num, year: years.length ? years[years.length - 1] : undefined };
+}
+
+/** Find the right printing of a card whose bottom line has a collector number but no set code: one
+    search by name and number, plus the copyright year when OCR read one. Keeps same-oracle, non-digital
+    printings and prefers the one released in that year. A 404 or a network error returns null (the name
+    match stays), never throws. Cached per name|num|year for the session, so the second, confirming frame
+    of auto-scan makes no new request and both frames pick the same printing. */
+const printingCache = new Map();
+async function printingByNumber(card, num, year) {
+  const key = `${card.name}|${num}|${year || ''}`;
+  if (printingCache.has(key)) return printingCache.get(key);
+  let printing = null;
+  try {
+    const q = `!"${card.name}" cn:${num}` + (year ? ` year>=${year - 1} year<=${year}` : '');
+    const res = await sf('/cards/search?unique=prints&q=' + encodeURIComponent(q));
+    const rows = (res.data || []).filter((p) => p.oracle_id === card.oracle_id && !p.digital);
+    printing = ((year && rows.find((p) => Number(String(p.released_at || '').slice(0, 4)) === year)) || rows[0] || null);
+  } catch { printing = null; }
+  printingCache.set(key, printing);
+  return printing;
 }
 
 /** Does an OCR read look like a card name rather than texture noise? Names are a few mostly-long words;
@@ -576,12 +609,25 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
       const setCanvas = cropForOcr(src, rect, SET_ZONE, 700);
       const r2 = await w.recognize(setCanvas);
       const { num, sets } = parseSetLine(r2.data.text);
+      let matched = false;
       if (num) {
         for (const s of sets.slice(0, 3)) {
           try {
             const p = await sf(`/cards/${s.toLowerCase()}/${num}`);
-            if (p.oracle_id === card.oracle_id) { card = p; break; }
+            if (p.oracle_id === card.oracle_id) { card = p; matched = true; break; }
           } catch {}
+        }
+      }
+      // No set code (or none of them matched): an older card prints just its collector number and a
+      // copyright year across the full-width bottom strip. One extra OCR pass and at most one request.
+      if (!matched) {
+        await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•·- ' });
+        const oldCanvas = cropForOcr(src, rect, OLD_SET_ZONE, 900);
+        const r3 = await w.recognize(oldCanvas);
+        const { num: oldNum, year } = parseOldLine(r3.data.text);
+        if (oldNum) {
+          const p = await printingByNumber(card, oldNum, year);
+          if (p) card = p;
         }
       }
     } catch (e) { console.warn('set ocr failed', e); }
@@ -1622,4 +1668,4 @@ function init() {
 init();
 
 // exposed for testing in the console
-window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseList, toCsv, synergyTags, SYNERGY_RULES, state: () => state };
+window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, synergyTags, SYNERGY_RULES, state: () => state };

@@ -680,8 +680,9 @@ test('the Stats tab renders themes, the empty state and the untagged warning', (
   assert.match(html, /<h3>Synergies <small class="muted">found from card text, so it can miss some cards<\/small><\/h3>/);
   assert.match(html, /<b>Tokens<\/b> <span class="muted">· 2 enablers · 1 payoff<\/span>/);
   assert.match(html, /<div class="ok">Good balance\.<\/div>/);
-  assert.match(html, /Enablers:<\/div><div>toker · twin<\/div>/);
-  assert.match(html, /Payoffs:<\/div><div>adorer<\/div>/);
+  // release 13: the enabler and payoff names are tappable links to the deck's cards
+  assert.match(html, /Enablers:<\/div><div><span class="card-link" data-open="toker">toker<\/span> · <span class="card-link" data-open="twin">twin<\/span><\/div>/);
+  assert.match(html, /Payoffs:<\/div><div><span class="card-link" data-open="adorer">adorer<\/span><\/div>/);
   assert.ok(!html.includes('been analysed'), 'no untagged warning when every card has tags');
 
   // no themes at all: the empty state
@@ -759,4 +760,89 @@ test('a legacy save with no tags on any card loads, renders the Stats tab and sa
   assert.equal(data.schema, 1, 'an optional card field needs no schema bump');
   assert.equal(data.decks[0].cards[0].qty, 3, 'the legacy deck still saves');
   assert.deepEqual(data.cards['legacy-a'].tags, ['tokens:make']);
+});
+
+// ---------------------------------------------------------------- release 13: tappable stats cards, keyword wiki links
+test('Stats: Synergies and Keywords card names are tappable links to the deck\'s card ids', () => {
+  const a = setup([
+    synCard('toker', { name: 'Toker', type_line: 'Creature — Elf', oracle_text: 'Create a 1/1 Elf Warrior creature token.' }),
+    synCard('twin', { name: 'Twin', type_line: 'Sorcery', oracle_text: 'Create a 1/1 white Soldier creature token.' }),
+    synCard('adorer', { name: 'Adorer', type_line: 'Creature — Human', oracle_text: 'Creatures you control get +1/+1 as long as you control a token.' }),
+    synCard('flyer', { name: 'Flyer', type_line: 'Creature — Bird', keywords: ['Flying'] }),
+    basic('Forest', ['G']),
+  ]);
+  // first entry with a name wins: the sideboard copy points the link at the same card
+  const d = deck(a, 'Links', 'commander', [
+    ['toker', 3], ['twin', 1], ['adorer', 1], ['flyer', 2], ['Forest', 40],
+    ['twin', 2, 'side'],
+  ]);
+  const html = open(a, d, 'stats');
+
+  // Synergies panel: enablers and payoffs carry data-open
+  assert.match(html, /Enablers:<\/div><div><span class="card-link" data-open="toker">Toker<\/span> · <span class="card-link" data-open="twin">Twin<\/span><\/div>/);
+  assert.match(html, /Payoffs:<\/div><div><span class="card-link" data-open="adorer">Adorer<\/span><\/div>/);
+
+  // Keywords panel: the names under each keyword carry data-open too (Flying is described: no wiki link)
+  assert.match(html, /<b>Flying<\/b> <span class="muted">· 1 card<\/span>/);
+  assert.match(html, /<div class="kw-cards"><span class="card-link" data-open="flyer">Flyer<\/span><\/div>/);
+  assert.ok(!html.includes('kw-link'), 'a described keyword needs no wiki link');
+
+  // data-open ids are exactly the deck's card ids, and every linked name is in the deck
+  const ids = [...html.matchAll(/data-open="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.every((id) => d.cards.some((e) => e.cardId === id)), 'each link opens a card of this deck');
+  assert.ok(ids.includes('toker') && ids.includes('twin') && ids.includes('adorer') && ids.includes('flyer'));
+
+  // theme names always come from the deck's own cached cards, so every one of them opens a card
+  assert.ok(ids.length >= 4, 'every theme and keyword name here is a link');
+});
+
+test('Stats: a name with HTML in it is escaped inside the link', () => {
+  const a = setup([
+    synCard('evil', { name: '<script>x</script>', type_line: 'Creature — Elf', oracle_text: 'Create a 1/1 Elf Warrior creature token.' }),
+    synCard('pay', { name: 'Pay', type_line: 'Sorcery', oracle_text: 'Create a 1/1 white Soldier creature token.' }),
+    synCard('adorer', { name: 'Adorer', type_line: 'Creature — Human', oracle_text: 'Creatures you control get +1/+1 as long as you control a token.' }),
+    synCard('bystander', { name: 'Bystander', type_line: 'Creature — Bear', oracle_text: 'Trample' }),
+  ]);
+  const d = deck(a, 'Escape', 'commander', [['evil', 2], ['pay', 1], ['adorer', 1], ['bystander', 2], ['Forest', 40]]);
+  const html = open(a, d, 'stats');
+  assert.match(html, /data-open="evil">\u0026lt;script\u0026gt;x\u0026lt;\/script\u0026gt;<\/span>/, 'the name is escaped in the link text');
+  assert.ok(!html.includes('<script>x</script>'), 'no raw HTML from a card name');
+});
+
+test('Keywords: a description means no wiki link; none means "No description here yet." plus a wiki link', () => {
+  const a = setup([
+    sfCard('haste-guy', { name: 'Haste Guy', type_line: 'Creature — Goblin', keywords: ['Haste'] }),
+    sfCard('swamp-cycler', { name: 'Swamp Cycler', type_line: 'Creature — Zombie', keywords: ['Swampcycling', 'Cycling'] }),
+  ]);
+  const d = deck(a, 'Keywords', 'commander', [['haste-guy', 1], ['swamp-cycler', 1], ['Forest', 98]]);
+
+  // Haste has a description: unchanged summary, no wiki link anywhere in its item
+  const hasteItem = open(a, d, 'stats').match(/<li><details><summary><b>Haste<\/b>[\s\S]*?<\/details><\/li>/)[0];
+  assert.match(hasteItem, /Can attack and use tap abilities the turn it comes in\./);
+  assert.ok(!hasteItem.includes('kw-link'), 'a described keyword gets no wiki link');
+  assert.ok(!hasteItem.includes('No description here yet.'));
+
+  // Swampcycling has no description: the placeholder and the wiki link (to Typecycling) in the body
+  const swampItem = open(a, d, 'stats').match(/<li><details><summary><b>Swampcycling<\/b>[\s\S]*?<\/details><\/li>/)[0];
+  assert.match(swampItem, /No description here yet\./);
+  assert.match(swampItem, /href="https:\/\/mtg\.fandom\.com\/wiki\/Typecycling"/);
+  assert.match(swampItem, />Read about Swampcycling on the MTG Wiki ↗<\/a>/);
+  assert.ok(!swampItem.includes('Look this one up on Scryfall'), 'the old hint is gone');
+
+  // plain Cycling is described, so it links to nothing
+  const cyclingItem = open(a, d, 'stats').match(/<li><details><summary><b>Cycling<\/b>[\s\S]*?<\/details><\/li>/)[0];
+  assert.match(cyclingItem, /Pay the cost and discard it to draw a card\./);
+  assert.ok(!cyclingItem.includes('kw-link'));
+});
+
+test('kwWikiLink: spaces become underscores, *cycling variants all go to Typecycling', () => {
+  const a = setup([]);
+  const link = (k) => a.insights().kwWikiLink(k);
+  assert.match(link('Swampcycling'), /wiki\/Typecycling"/, 'Swampcycling is Typecycling');
+  assert.match(link('Plainscycling'), /wiki\/Typecycling"/);
+  assert.match(link('Basic landcycling'), /wiki\/Typecycling"/);
+  assert.match(link('Cycling'), /wiki\/Cycling"/, 'plain Cycling has its own page');
+  assert.match(link('Ward—Pay life'), /wiki\/Ward%E2%80%94Pay_life"/, 'em dashes are URL-encoded, spaces already underscored');
+  assert.match(link('Cumulative upkeep'), /wiki\/Cumulative_upkeep"/, 'spaces become underscores');
+  assert.match(link('Landfall'), />Read about Landfall on the MTG Wiki ↗<\/a>/);
 });

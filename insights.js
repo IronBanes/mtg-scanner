@@ -339,6 +339,12 @@ function ensureCardDetails(d) {
 function statsHtml(d) {
   const loading = ensureCardDetails(d) || !!detailFetch;
   const a = analyzeDeck(d.cards, state.cards, d.format);
+  // card name -> id of the deck's first entry with that name: the Synergies and Keywords panels
+  // list plain names, and tapping one opens the card (nothing to open for an uncached name)
+  const nameId = new Map();
+  for (const e of d.cards) { const c = state.cards[e.cardId]; if (c && !nameId.has(c.name)) nameId.set(c.name, c.id); }
+  const cardLink = (name) => nameId.has(name)
+    ? `<span class="card-link" data-open="${esc(nameId.get(name))}">${esc(name)}</span>` : esc(name);
   const max = Math.max(1, ...a.curve);
   const curve = a.curve.map((n, i) => `<div class="bar"><span class="bn">${n || ''}</span><i style="height:${(n / max) * 100}%"></i><span class="bl">${i === 7 ? '7+' : i}</span></div>`).join('');
   const types = Object.entries(a.types).sort((x, y) => TYPE_ORDER.indexOf(x[0]) - TYPE_ORDER.indexOf(y[0]))
@@ -384,7 +390,7 @@ function statsHtml(d) {
     <div class="panel"><h3>Card types</h3><div class="chips">${types || '<span class="muted">No cards yet.</span>'}</div></div>
 
     <div class="panel"><h3>Synergies <small class="muted">found from card text, so it can miss some cards</small></h3>
-      ${syn.themes.length ? `<ul class="kw-list">${syn.themes.map((t) => `<li><details><summary><b>${esc(t.name)}</b> <span class="muted">· ${t.make.length} enabler${t.make.length !== 1 ? 's' : ''} · ${t.pay.length} payoff${t.pay.length !== 1 ? 's' : ''}</span><div class="${t.hint === 'Good balance.' ? 'ok' : 'warn'}">${esc(t.hint)}</div></summary><div class="kw-cards"><div class="muted">Enablers:</div><div>${t.make.map((n) => esc(n)).join(' · ') || '<span class="muted">none</span>'}</div><div class="muted">Payoffs:</div><div>${t.pay.map((n) => esc(n)).join(' · ') || '<span class="muted">none</span>'}</div></div></details></li>`).join('')}</ul>`
+      ${syn.themes.length ? `<ul class="kw-list">${syn.themes.map((t) => `<li><details><summary><b>${esc(t.name)}</b> <span class="muted">· ${t.make.length} enabler${t.make.length !== 1 ? 's' : ''} · ${t.pay.length} payoff${t.pay.length !== 1 ? 's' : ''}</span><div class="${t.hint === 'Good balance.' ? 'ok' : 'warn'}">${esc(t.hint)}</div></summary><div class="kw-cards"><div class="muted">Enablers:</div><div>${t.make.map(cardLink).join(' · ') || '<span class="muted">none</span>'}</div><div class="muted">Payoffs:</div><div>${t.pay.map(cardLink).join(' · ') || '<span class="muted">none</span>'}</div></div></details></li>`).join('')}</ul>`
         : `<p class="muted">${loading ? 'Loading…' : 'No clear themes yet.'}</p>`}
       ${syn.untagged && !loading ? `<p class="warn">${syn.untagged} card${syn.untagged > 1 ? 's have' : ' has'}n’t been analysed yet — connect and tap Refresh prices.</p>` : ''}
     </div>
@@ -394,8 +400,18 @@ function statsHtml(d) {
     </div>
 
     <div class="panel"><h3>Keywords <small class="muted">tap one to see its cards</small></h3>
-      ${kw.length ? `<ul class="kw-list">${kw.map(([k, names]) => `<li><details><summary><b>${esc(k)}</b> <span class="muted">· ${names.length} card${names.length > 1 ? 's' : ''}</span><div class="kw-def">${esc(KEYWORD_INFO[k] || 'Look this one up on Scryfall for the full rules.')}</div></summary><div class="kw-cards">${[...new Set(names)].map((n) => esc(n)).join(' · ')}</div></details></li>`).join('')}</ul>` : `<p class="muted">${loading ? 'Loading…' : 'No keyword abilities found.'}</p>`}
+      ${kw.length ? `<ul class="kw-list">${kw.map(([k, names]) => {
+        const def = KEYWORD_INFO[k], wiki = def ? '' : kwWikiLink(k);
+        return `<li><details><summary><b>${esc(k)}</b> <span class="muted">· ${names.length} card${names.length > 1 ? 's' : ''}</span><div class="kw-def">${esc(def || 'No description here yet.')}</div></summary><div class="kw-cards">${wiki}${[...new Set(names)].map(cardLink).join(' · ')}</div></details></li>`;
+      }).join('')}</ul>` : `<p class="muted">${loading ? 'Loading…' : 'No keyword abilities found.'}</p>`}
     </div>`;
+}
+
+/** Wiki page for a keyword with no description here: the keyword with spaces as underscores, except
+    any *cycling variant (Swampcycling, Slivercycling, Basic landcycling, …), which is all "Typecycling". */
+function kwWikiLink(k) {
+  const page = /cycling$/i.test(k) && k !== 'Cycling' ? 'Typecycling' : String(k).replace(/ /g, '_');
+  return `<a class="kw-link" href="https://mtg.fandom.com/wiki/${encodeURIComponent(page)}" target="_blank" rel="noopener">Read about ${esc(k)} on the MTG Wiki ↗</a>`;
 }
 function wireStats(d) {
   const btn = $('#pickCmd'); if (btn) btn.onclick = () => pickCommander(d);
@@ -494,4 +510,4 @@ function wireHand(d) {
   }));
 }
 
-window.__insights = { analyzeDeck, synergies, needsTags, buildLibrary, hypergeom, pipsOf, primaryType, setCommanders, ensureCardDetails, deckSig, KEYWORD_INFO };
+window.__insights = { analyzeDeck, synergies, needsTags, buildLibrary, hypergeom, pipsOf, primaryType, setCommanders, ensureCardDetails, deckSig, kwWikiLink, KEYWORD_INFO };
