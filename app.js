@@ -1562,7 +1562,7 @@ async function copyText(text, msg) {
 
 function importDialog(dest) {
   showModal(`<h2>Import list</h2>
-    <p class="muted">One card per line, e.g. <code>4 Lightning Bolt</code>, <code>1 Sol Ring (C21) 263</code>, or a CSV with Count/Name columns. Lines after “Sideboard” go to the sideboard.</p>
+    <p class="muted">Paste a list — <code>4 Lightning Bolt</code>, <code>1 Sol Ring (C21) 263</code>, lines after “Sideboard” go to the sideboard — or choose a CSV export from Moxfield, Archidekt, ManaBox or Deckbox (exact printings, foil, and trade counts for the collection).</p>
     <textarea id="impText" placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;..."></textarea>
     <div class="row gap" style="margin-top:10px"><label class="btn ghost">Choose file<input type="file" id="impFile" accept=".csv,.txt,text/*" hidden></label><button class="btn primary grow" id="impGo">Import to ${esc(destLabel(dest))}</button></div>
     <p class="muted" id="impStatus"></p>`);
@@ -1573,45 +1573,116 @@ function importDialog(dest) {
     finally { const b = $('#impGo'); if (b) b.disabled = false; }
   };
 }
+function splitCsv(l) { // one CSV line: "" inside quotes is a literal quote ("Set ""One""" -> Set "One")
+  const r = []; let cur = '', q = false;
+  for (const ch of l) {
+    if (ch === '"') q = !q;
+    else if (ch === ',' && !q) { r.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  r.push(cur);
+  return r.map((s) => s.trim());
+}
+/** Which column holds a field: an exact header name wins, then one starting with it ("collector number" for "collector"). */
+function colAt(cols, ...keys) {
+  for (const k of keys) { const i = cols.findIndex((x) => x === k); if (i >= 0) return i; }
+  for (const k of keys) { const i = cols.findIndex((x) => x.startsWith(k)); if (i >= 0) return i; }
+  return -1;
+}
+const SET_CODE = /^[a-z0-9]{2,6}$/i, SCRYFALL_ID = /^[0-9a-f-]{36}$/i;
+/** One of these apps' CSV exports, or null when the header row is just a plain list CSV (Count,Name). */
+function csvFormatOf(cols) {
+  const has = (...ks) => ks.every((k) => cols.includes(k));
+  if (has('manabox id')) return 'ManaBox';
+  if (has('tradelist count', 'edition', 'card number')) return 'Deckbox';
+  if (has('tradelist count', 'edition')) return 'Moxfield';
+  if (has('edition code') || has('category')) return 'Archidekt';
+  return 'CSV';
+}
+function boardOfCell(v, fallback) {
+  const first = String(v || '').split(',')[0].trim().toLowerCase();
+  if (/^(commanders?)$/.test(first)) return 'commander';
+  if (/^(side|sideboard)$/.test(first)) return 'side';
+  if (/^(maybeboard|maybe|considering)$/.test(first)) return 'maybe';
+  if (!first) return fallback;
+  return 'main';
+}
 function parseList(text) {
-  const lines = text.split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/); // a BOM before the header is fine
   const out = []; let board = 'main';
-  let csvCols = null;
-  const splitCsv = (l) => { const r = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { r.push(cur); cur = ''; } else cur += ch; } r.push(cur); return r.map((s) => s.trim()); };
+  let csvCols = null, format = '';
   lines.forEach((raw, i) => {
     const l = raw.trim(); if (!l) return;
-    if (i === 0 && /name/i.test(l) && l.includes(',')) { csvCols = splitCsv(l).map((s) => s.toLowerCase()); return; }
+    if (i === 0 && /name/i.test(l) && l.includes(',')) { // header row: which app's CSV is this?
+      csvCols = splitCsv(l).map((s) => s.toLowerCase());
+      format = csvFormatOf(csvCols);
+      return;
+    }
     if (/^(sideboard|side ?board:?|sb:?)$/i.test(l)) { board = 'side'; return; }
     if (/^(commander|commanders):?$/i.test(l)) { board = 'commander'; return; }
     if (/^(deck|main ?deck|mainboard):?$/i.test(l)) { board = 'main'; return; }
     if (/^(\/\/|#)/.test(l)) return;
     if (csvCols) {
-      const c = splitCsv(l), get = (...ks) => { for (const k of ks) { const i = csvCols.findIndex((x) => x === k || x.startsWith(k)); if (i >= 0 && c[i]) return c[i]; } return ''; };
+      const c = splitCsv(l);
       // an import only adds: a negative Count must not lower qty (and leave trade > qty)
-      out.push({ qty: Math.max(1, parseInt(get('count', 'quantity', 'qty')) || 1), name: get('name', 'card'), set: get('set code', 'set', 'edition code').toLowerCase(), cn: get('collector'), foil: /foil|etched|yes|true/i.test(get('foil', 'finish')), board: (get('board') || board).toLowerCase() });
+      const get = (...ks) => { for (const k of ks) { const j = colAt(csvCols, ...k); if (j >= 0 && c[j]) return c[j]; } return ''; };
+      const qty = Math.max(1, parseInt(get(['count', 'quantity', 'qty'])) || 1);
+      let nameI = -1; // the card's name: a "card number" column is never the name
+      for (const k of ['name', 'card name', 'card']) { const j = colAt(csvCols, k); if (j >= 0 && !/^card number/.test(csvCols[j])) { nameI = j; break; } }
+      const name = nameI >= 0 ? (c[nameI] || '') : '';
+      const set = String(get(['set code', 'edition code']) || get(['set', 'edition']) || '').toLowerCase();
+      const cn = get(['collector number', 'collector', 'card number']);
+      const foilCell = get(['foil', 'finish', 'printing']).toLowerCase();
+      const idCell = get(['scryfall id', 'scryfall_id']);
+      const tradeCell = parseInt(get(['tradelist count', 'trade count', 'trade']), 10);
+      // a full set name (Deckbox's Edition, "Commander 2021") is no set code: match by name instead
+      const item = {
+        qty, name,
+        set: SET_CODE.test(set) ? set : '',
+        cn: String(cn || '').toLowerCase(),
+        foil: /^(foil|etched|yes|true)$/.test(foilCell),
+        board: boardOfCell(get(['board', 'category', 'section']), board),
+      };
+      if (SCRYFALL_ID.test(idCell)) item.id = idCell;
+      if (Number.isInteger(tradeCell) && tradeCell > 0) item.trade = tradeCell;
+      out.push(item);
       return;
     }
     let m = l.match(/^(?:SB:\s*)?(\d+)\s*x?\s+(.+)$/i); let qty = 1, rest = l;
     if (m) { qty = +m[1]; rest = m[2]; }
-    const foil = /\*F\*|\(foil\)/i.test(rest); rest = rest.replace(/\*F\*|\(foil\)/gi, '').trim();
+    const foil = /\*F\*|\*E\*|\(foil\)/i.test(rest); rest = rest.replace(/\*F\*|\*E\*|\(foil\)/gi, '').trim();
+    // Moxfield/Archidekt "copy as text": *E* is etched, and their trailing [Category] / ^tag,#color^ annotations
+    rest = rest.replace(/(?:\s*\[[^\]\n]*\]|\s*\^[^^\n]*\^)+\s*$/, '').trim();
     const pm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([\w\-★]+)?\s*$/);
     const item = pm ? { qty, name: pm[1], set: pm[2].toLowerCase(), cn: pm[3] || '', foil, board } : { qty, name: rest, set: '', cn: '', foil, board };
     if (/^SB:/i.test(l)) item.board = 'side';
     out.push(item);
   });
-  return out.filter((x) => x.name);
+  out.format = format || 'text';
+  const items = out.filter((x) => x.name);
+  items.format = out.format;
+  return items;
+}
+/** How to look one parsed row up on Scryfall: the exact printing when the row carries it. */
+function identifierOf(x) {
+  if (x.id) return { id: x.id };
+  if (x.set && x.cn) return { set: x.set, collector_number: x.cn };
+  if (x.set) return { name: x.name, set: x.set };
+  return { name: x.name };
 }
 async function importList(text, dest, report) {
   const items = parseList(text);
   if (!items.length) return report('Nothing to import.');
+  const label = items.format === 'text' ? 'Imported' : items.format === 'CSV' ? 'CSV: imported' : items.format + ' CSV: imported';
   // Look everything up first; only add cards once every lookup has succeeded,
   // so a network failure part-way leaves the list untouched and a retry can't double-add.
   const plan = [], failed = [];
   const boardOf = (it) => (['main', 'side', 'commander', 'maybe'].includes(it.board) ? it.board : 'main');
+  let namedOnly = 0;
   try {
     for (let i = 0; i < items.length; i += 75) {
       const chunk = items.slice(i, i + 75);
-      const ids = chunk.map((x) => (x.set && x.cn ? { set: x.set, collector_number: x.cn } : x.set ? { name: x.name, set: x.set } : { name: x.name }));
+      const ids = chunk.map(identifierOf);
       report(`Looking up ${i + chunk.length} / ${items.length}…`);
       const r = await sf('/cards/collection', { method: 'POST', body: JSON.stringify({ identifiers: ids }) });
       const found = r.data.map(cache);
@@ -1624,15 +1695,27 @@ async function importList(text, dest, report) {
         const c = found[fi++]; if (c) plan.push({ id: c.id, it });
       });
       for (const it of retry) { // typos / odd spellings: let Scryfall's fuzzy match have a go
-        try { plan.push({ id: cache(await sf('/cards/named?fuzzy=' + encodeURIComponent(it.name))).id, it }); }
-        catch (e) { if (e.status === 404) failed.push(it.name); else throw e; }
+        try {
+          plan.push({ id: cache(await sf('/cards/named?fuzzy=' + encodeURIComponent(it.name))).id, it });
+          // the exact printing didn't match; the name did — the user may have meant a different printing
+          if (it.set || it.cn || it.id) namedOnly++;
+        } catch (e) { if (e.status === 404) failed.push(it.name); else throw e; }
       }
     }
   } catch (e) { report('Error: ' + e.message + ' — nothing was imported, try again.'); return; }
   let done = 0;
-  plan.forEach(({ id, it }) => { addTo(dest, id, it.foil, it.qty, boardOf(it)); done += it.qty; });
+  plan.forEach(({ id, it }) => {
+    addTo(dest, id, it.foil, it.qty, boardOf(it));
+    done += it.qty;
+    // trade binder counts come along (collection only): never more than the entry's own qty, so setTrade clamps
+    if (dest === 'collection' && it.trade) {
+      const e = state.collection.find((x) => x.cardId === id && !!x.foil === !!it.foil);
+      if (e) setTrade(id, it.foil, (e.trade || 0) + it.trade);
+    }
+  });
   renderAll();
-  report(`Imported ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}`);
+  const note = namedOnly ? ` ${namedOnly} matched by name only — check their printings.` : '';
+  report(`${label} ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}${note}`);
   if (!failed.length) { hideModal(); toast(`Imported ${done} cards into ${destLabel(dest)}`); }
 }
 
