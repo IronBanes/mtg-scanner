@@ -3260,7 +3260,9 @@ test('the set detail: both pages load, Missing excludes owned collector numbers,
   assert.match(body(), /Missing 1 card · \$0\.00 to complete/, 'mir3 has no price: counted, not priced');
   chip('mythic').onclick();
   assert.match(body(), /Missing 0 cards · \$0\.00 to complete/);
-  assert.match(body(), /Nothing missing of this rarity/, 'the empty-missing line under a filter');
+  // review (CodeRabbit): under a filter it says that rarity is complete, not the whole set
+  assert.match(body(), /you own every mythic card in this set/, 'the empty-missing line under a filter');
+  assert.ok(!body().includes('you own every card in this set'));
   chip('').onclick(); // All
   assert.match(body(), /Missing 2 cards · \$0\.10 to complete/);
   assert.ok(!body().includes('data-open="mir-1"'), '#1 is owned: it stays out of Missing');
@@ -3398,4 +3400,23 @@ test('review (Sonnet): once a set\'s cards load, the header counts against them;
 test('review (Sonnet): two sets with one name: the importer takes the last, as before', async () => {
   const a = app({ route: () => ok({ data: [{ code: 'aaa', name: 'Twin' }, { code: 'bbb', name: 'Twin' }] }) });
   assert.equal(await a.call('setCodeOfName', 'twin'), 'bbb');
+});
+
+test('review (CodeRabbit): the set search asks for rare variations; a failed load keeps the Owned tab working', async () => {
+  const ownedTab = { dataset: { setTab: 'owned' } };
+  const a = app({
+    route: (url) => (url.pathname === '/sets' ? ok({ data: [] }) : failure(503, 'down')),
+    all: { '#setBody [data-set-tab]': [ownedTab] },
+  });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  await a.call('openSetDetail', 'c21');
+  const search = a.requests.find((r) => r.url.pathname === '/cards/search');
+  assert.equal(search.url.searchParams.get('include_variations'), 'true');
+  const body = () => a.element('#setBody').innerHTML;
+  assert.match(body(), /Couldn’t load this set’s cards/);
+  assert.match(body(), /data-set-tab="owned"/, 'the tabs stay');
+  ownedTab.onclick(); // tap Owned
+  assert.match(body(), /own 2/, 'Owned lists the collection’s card even though the search failed');
+  assert.ok(!body().includes('Couldn’t load'));
 });

@@ -1762,7 +1762,7 @@ async function loadSetCards(code, onpage, stale) {
   if (cached) return cached;
   const entry = { list: [], done: false, failed: false };
   try {
-    let url = `${SF}/cards/search?q=e:${encodeURIComponent(code)}&unique=prints&order=set&include_extras=true`;
+    let url = `${SF}/cards/search?q=e:${encodeURIComponent(code)}&unique=prints&order=set&include_extras=true&include_variations=true`; // variations: rare alternate printings (107†)
     while (url) {
       const r = await sf(url);
       if (stale && stale()) return entry; // the modal changed: stop loading, cache nothing
@@ -1836,8 +1836,9 @@ async function openSetDetail(code) {
       ? `${entry.list.filter((raw) => ownSet.cns.has(String(raw.collector_number ?? ''))).length} / ${entry.list.length} owned`
       : sets ? `${setHead.have} / ${setHead.total} owned` : `${ownSet.cns.size} owned`;
     let html = `<p class="muted">${head}</p>`;
-    if (entry.failed) {
-      html += `<p class="empty">Couldn’t load this set’s cards.</p>
+    // Owned comes from the collection, so it works even when the set's cards couldn't load
+    if (tab !== 'owned' && entry.failed) {
+      html += `${tabs}<p class="empty">Couldn’t load this set’s cards.</p>
         <div class="center"><button class="btn primary" id="setRetry">Retry</button></div>`;
     } else if (tab === 'owned') {
       const qty = new Map(); // cardId -> copies owned in this set (any finish, condition or language)
@@ -1860,7 +1861,7 @@ async function openSetDetail(code) {
       html += `${tabs}${chips}
         <p class="warn">Missing ${missing.length} card${missing.length === 1 ? '' : 's'} · ${money(cost)} to complete${unpriced ? ` <span class="muted">(${unpriced} without a price)</span>` : ''}</p>`
         + (missing.length ? `<ul class="cards">${missing.map((raw) => setCardRowHtml(rawCardBits(raw))).join('')}</ul>`
-          : `<p class="empty">Nothing missing${rarityFilter ? ' of this rarity' : ''} — you own every card in this set.</p>`);
+          : `<p class="empty">${rarityFilter ? `Nothing missing — you own every ${esc(rarityFilter)} card in this set.` : 'Nothing missing — you own every card in this set.'}</p>`);
     }
     body.innerHTML = html;
     $$('#setBody [data-set-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.setTab; draw(); }));
