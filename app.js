@@ -1409,7 +1409,7 @@ function renderCollection() {
     const uses = c ? deckUses(c.oracle_id, ctx) : [];
     // the shared badge goes after the trade badge, on the same name line; its title lists the decks
     let extra = e.trade > 0 ? ` <span class="badge trade" title="${e.trade} for trade">⇄ ${e.trade}</span>` : ''; // short, to fit at 375px
-    if (uses.length) extra += ` <span class="badge shared${sharedShortage(c.oracle_id, ctx).short > 0 ? ' short' : ''}" title="${esc(uses.map((u) => u.deck.name).join(', '))}">in ${uses.length} deck${uses.length === 1 ? '' : 's'}</span>`;
+    if (uses.length && !isBasicLand(c.type)) extra += ` <span class="badge shared${sharedShortage(c.oracle_id, ctx).short > 0 ? ' short' : ''}" title="${esc(uses.map((u) => u.deck.name).join(', '))}">in ${uses.length} deck${uses.length === 1 ? '' : 's'}</span>`;
     // a badge by the name (like FOIL): the grey set line is truncated on phones and would hide it
     return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" `);
   }).join('')
@@ -1441,13 +1441,16 @@ function deckUses(oracleId, ctx = sharedContext()) {
 /** One pass over every deck and the collection: oracle_id -> [{ deck, qty }] and oracle_id -> copies owned.
     A render builds it once and passes it to deckUses / sharedShortage for every row, so a big collection
     doesn't rescan every deck per row. */
+/** Basic lands ("Basic Land — Forest", "Basic Snow Land — Forest", Wastes): every deck runs them, so
+    they're never short and the shared-card list and badges leave them out. */
+const isBasicLand = (type) => /^Basic\b[^—]*\bLand\b/.test(type || '');
 function sharedContext() {
   const uses = new Map(), owned = new Map(), type = new Map();
   state.decks.forEach((d) => {
     const per = new Map();
     d.cards.forEach((e) => {
       const c = state.cards[e.cardId];
-      if (!c || e.board === 'maybe') return;
+      if (!c?.oracle_id || e.board === 'maybe') return; // a card without an oracle_id has no identity to share
       per.set(c.oracle_id, (per.get(c.oracle_id) || 0) + (Number(e.qty) || 0));
       type.set(c.oracle_id, c.type || '');
     });
@@ -1455,7 +1458,7 @@ function sharedContext() {
   });
   state.collection.forEach((e) => {
     const c = state.cards[e.cardId];
-    if (c) owned.set(c.oracle_id, (owned.get(c.oracle_id) || 0) + e.qty);
+    if (c?.oracle_id) owned.set(c.oracle_id, (owned.get(c.oracle_id) || 0) + (Number(e.qty) || 0));
   });
   return { uses, owned, type };
 }
@@ -1465,7 +1468,7 @@ function sharedShortage(oracleId, ctx = sharedContext()) {
   const need = deckUses(oracleId, ctx).reduce((s, u) => s + u.qty, 0);
   const own = ctx.owned.get(oracleId) || 0;
   const type = ctx.type.get(oracleId) || '';
-  return { need, own, short: type.startsWith('Basic Land') ? 0 : Math.max(0, need - own) };
+  return { need, own, short: isBasicLand(type) ? 0 : Math.max(0, need - own) };
 }
 /** Every card identity that two or more decks run: which decks, and whether they together need
     more copies than you own. `card` is a cached printing for display (the first one found in a
@@ -1480,7 +1483,7 @@ function sharedCards() {
   const rows = [];
   first.forEach((card, oracleId) => {
     const uses = deckUses(oracleId, ctx);
-    if (uses.length < 2) return;
+    if (uses.length < 2 || isBasicLand(card.type)) return; // basics are in every deck: not worth a row
     const { need, own, short } = sharedShortage(oracleId, ctx);
     rows.push({ oracleId, card, uses, need, own, short });
   });
@@ -1550,8 +1553,8 @@ function renderDeckDetail() {
     </div>${insights ? deckTabsHtml(d) : ''}`;
   if (tab === 'stats') html += statsHtml(d);
   else if (tab === 'hand') html += handHtml(d);
-  const ctx = sharedContext(); // once per render: every row's shared-deck badge reads from it
-  if (tab !== 'stats' && tab !== 'hand') BOARDS.forEach(([b, label]) => {
+  const ctx = tab !== 'stats' && tab !== 'hand' ? sharedContext() : null; // once per render, for the card rows
+  if (ctx) BOARDS.forEach(([b, label]) => {
     const rows = d.cards.filter((e) => e.board === b && state.cards[e.cardId]).sort((a, z) => state.cards[a.cardId].name.localeCompare(state.cards[z.cardId].name));
     if (!rows.length) return;
     const n = rows.reduce((s, e) => s + e.qty, 0), v = rows.reduce((s, e) => s + e.qty * unitPrice(state.cards[e.cardId], e.foil), 0);
@@ -1563,7 +1566,8 @@ function renderDeckDetail() {
       // another badge by the name (like FOIL): the grey set line is truncated on phones and would hide it.
       // Only when this deck alone is covered (own >= its own need, so the row doesn't already say
       // "not owned"): a shared shortage it shares in gets the warning color and says so in the title.
-      const s = uses.length > 1 ? sharedShortage(oid, ctx) : null;
+      // not on maybe rows (the maybe board isn't counted, so the count would leave this deck out) nor basics
+      const s = uses.length > 1 && b !== 'maybe' && !isBasicLand(state.cards[e.cardId].type) ? sharedShortage(oid, ctx) : null;
       const shortHere = s && s.short > 0 && own >= need[oid];
       const extra = s ? ` <span class="badge shared${shortHere ? ' short' : ''}" title="${esc(shortHere ? `Your decks need ${s.need}, you own ${s.own}` : `In ${uses.map((u) => u.deck.name).join(', ')}`)}">${uses.length} deck${uses.length === 1 ? '' : 's'}</span>` : '';
       return cardRow(e, { qtyControls: true, extra, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })

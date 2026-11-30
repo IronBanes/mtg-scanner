@@ -2549,3 +2549,40 @@ test('review: the collection and deck views build the shared-deck counts once pe
   a.call('renderDeckDetail');
   assert.equal(a.eval('__n'), 1);
 });
+
+test('review (Sonnet): snow basics are basic lands; basics stay out of the Shared cards list and badges', () => {
+  const a = app();
+  a.call('cache', card('snow', { name: 'Snow-Covered Forest', oracle_id: 'snow-o', type_line: 'Basic Snow Land — Forest' }));
+  a.call('cache', card('wastes', { name: 'Wastes', oracle_id: 'wastes-o', type_line: 'Basic Land' }));
+  a.call('cache', card('dryad', { name: 'Dryad Arbor', oracle_id: 'dryad-o', type_line: 'Land Creature — Forest Dryad' }));
+  for (const [t, want] of [['Basic Snow Land — Forest', true], ['Basic Land — Forest', true], ['Basic Land', true], ['Land — Forest', false], ['Land Creature — Forest Dryad', false], ['', false]]) {
+    assert.equal(a.call('isBasicLand', t), want, t);
+  }
+  const d1 = a.call('createDeck', 'One'), d2 = a.call('createDeck', 'Two');
+  for (const d of [d1, d2]) for (const id of ['snow', 'wastes', 'dryad']) a.call('addTo', d.id, id, false, 10);
+  a.call('addTo', 'collection', 'snow', false, 4);
+  a.call('addTo', 'collection', 'dryad', false, 1);
+  assert.equal(a.call('sharedShortage', 'snow-o').short, 0, 'snow basics are never short');
+  assert.deepEqual(json(a.call('sharedCards').map((r) => r.card.name)), ['Dryad Arbor'], 'basics have no row; a nonbasic Forest does');
+  a.call('renderCollection');
+  const coll = a.element('#collList').innerHTML;
+  assert.equal([...coll.matchAll(/badge shared/g)].length, 1, 'only Dryad Arbor gets a collection badge');
+  a.eval(`openDeckId = ${JSON.stringify(d1.id)}`);
+  a.call('renderDeckDetail');
+  assert.equal([...a.element('#deckDetail').innerHTML.matchAll(/badge shared/g)].length, 1, 'only Dryad Arbor gets a deck badge');
+});
+
+test('review (Sonnet): a maybe-board row gets no shared badge (the maybe board is not counted)', () => {
+  const a = app();
+  a.call('cache', card());
+  const d1 = a.call('createDeck', 'One'), d2 = a.call('createDeck', 'Two'), d3 = a.call('createDeck', 'Three');
+  a.call('addTo', d1.id, 'sol-ring', false, 1, 'maybe');
+  a.call('addTo', d2.id, 'sol-ring', false);
+  a.call('addTo', d3.id, 'sol-ring', false);
+  a.eval(`openDeckId = ${JSON.stringify(d1.id)}`);
+  a.call('renderDeckDetail');
+  assert.ok(!a.element('#deckDetail').innerHTML.includes('badge shared'));
+  a.eval(`openDeckId = ${JSON.stringify(d2.id)}`);
+  a.call('renderDeckDetail');
+  assert.match(a.element('#deckDetail').innerHTML, /badge shared[^"]*" title="[^"]*">2 decks</);
+});
