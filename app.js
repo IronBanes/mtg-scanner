@@ -2452,8 +2452,10 @@ let bigChange = false; // a 20+ card import this session: the reminder may show 
     snoozed, saving works — and never backed up, 14+ days since, or a big change since. */
 function backupDue(now = Date.now()) {
   const s = state.settings;
-  if (saveBlocked || cardCount() < 10 || now < s.backupSnooze || dataSig() === s.backupSig) return false;
-  return !s.backupAt || now - s.backupAt >= 14 * 864e5 || bigChange;
+  // cheap checks first: this runs on every renderAll, and dataSig() serializes the whole collection
+  if (saveBlocked || now < s.backupSnooze) return false;
+  if (!(!s.backupAt || now - s.backupAt >= 14 * 864e5 || bigChange)) return false;
+  return cardCount() >= 10 && dataSig() !== s.backupSig;
 }
 /** How the banner and Settings word how long ago the last backup was. */
 function lastBackupText(now = Date.now()) {
