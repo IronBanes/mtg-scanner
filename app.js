@@ -922,9 +922,17 @@ function undoScan(entry) {
   // an entry already undone or cleared (an old toast's Undo after Review removed it) must not take out more copies
   const i = state.recent.indexOf(entry); if (i < 0) return;
   state.recent.splice(i, 1);
-  if (entry.dest !== 'none') removeFrom(entry.dest, entry.cardId, entry.foil);
-  if (entry.alsoColl) removeFrom('collection', entry.cardId, entry.foil);
+  // a destination that no longer had the copy when the scan was changed (destLost/collLost) isn't touched:
+  // whatever is there now is the user's own copy, not this scan's
+  if (entry.dest !== 'none' && !entry.destLost) removeFrom(entry.dest, entry.cardId, entry.foil);
+  if (entry.alsoColl && !entry.collLost) removeFrom('collection', entry.cardId, entry.foil);
   save(); renderAll();
+}
+/** Whether a printing comes in this finish (foil covers etched). A card with no finishes listed allows both. */
+function hasFinish(card, foil) {
+  const fin = card?.finishes;
+  if (!fin || !fin.length) return true;
+  return foil ? fin.some((f) => f === 'foil' || f === 'etched') : fin.includes('nonfoil');
 }
 /** Change a recent scan to another printing and/or finish, fixing the deck or collection it was added to:
     the old copy comes out and the new one goes in. A copy is only added where one was removed, so a card
@@ -932,16 +940,32 @@ function undoScan(entry) {
     copy swapped) or 'recent-only' (a destination no longer had it, so only the recent entry changed). */
 function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
   if (!state.recent.includes(entry)) return 'gone'; // undone or cleared while a picker was open: change nothing
-  // a printing with no foil finish can't be foil (picking one for a foil scan makes it normal)
-  const fin = state.cards[cardId]?.finishes;
-  if (foil && fin && !fin.some((f) => f === 'foil' || f === 'etched')) foil = false;
+  // a printing only comes in the finishes it has: no foil → normal, foil/etched only → foil
+  const card = state.cards[cardId];
+  if (!hasFinish(card, foil) && hasFinish(card, !foil)) foil = !foil;
   if (cardId === entry.cardId && !!foil === !!entry.foil) return 'same';
   const oldId = entry.cardId, oldFoil = entry.foil;
-  const swap = (dest) => { if (!removeFrom(dest, oldId, oldFoil)) return false; addTo(dest, cardId, foil); return true; };
-  // each destination: true (swapped), false (it no longer had the copy, or its deck was deleted), null (none)
+  const swap = (dest) => {
+    // the collection copy's trade count moves with it, so a swapped card stays in the trade binder
+    const old = dest === 'collection' ? state.collection.find((x) => x.cardId === oldId && !!x.foil === !!oldFoil) : null;
+    const tradeBefore = old?.trade || 0;
+    if (!removeFrom(dest, oldId, oldFoil)) return false;
+    addTo(dest, cardId, foil);
+    const lost = tradeBefore - (old && state.collection.includes(old) ? old.trade || 0 : 0);
+    if (lost > 0) {
+      const now = state.collection.find((x) => x.cardId === cardId && !!x.foil === !!foil);
+      setTrade(cardId, foil, (now?.trade || 0) + lost);
+    }
+    return true;
+  };
+  // each destination: true (swapped), false (it no longer had the copy, or its deck was deleted), null (none).
+  // A destination that didn't have it is marked lost, so later changes and Remove leave whatever is there alone.
   const saved = entry.dest && entry.dest !== 'none';
-  const inDest = saved ? (entry.dest === 'collection' || state.decks.some((d) => d.id === entry.dest) ? swap(entry.dest) : false) : null;
-  const inColl = entry.alsoColl ? swap('collection') : null;
+  const deckOk = entry.dest === 'collection' || state.decks.some((d) => d.id === entry.dest);
+  const inDest = saved ? (!entry.destLost && deckOk ? swap(entry.dest) : false) : null;
+  const inColl = entry.alsoColl ? (!entry.collLost && swap('collection')) : null;
+  if (inDest === false) entry.destLost = true;
+  if (inColl === false) entry.collLost = true;
   entry.cardId = cardId;
   entry.foil = !!foil;
   save(); renderAll();
@@ -1050,12 +1074,13 @@ function openScanReview() {
     under the info. The row doesn't open the card popup: that would replace the review list with no way back. */
 function reviewRowHtml({ entry, i }) {
   const c = state.cards[entry.cardId], foil = !!entry.foil;
-  const finishes = c.finishes || [];
-  // foil can be turned off even on a printing with one finish (a scan marked foil by mistake)
-  const canToggle = (finishes.includes('foil') && finishes.includes('nonfoil')) || foil;
+  // the toggle works when the other finish exists, or when the current one doesn't (a scan marked foil by mistake)
+  const canToggle = hasFinish(c, !foil) || !hasFinish(c, foil);
   const gone = entry.dest && entry.dest !== 'none' && entry.dest !== 'collection' && !state.decks.some((d) => d.id === entry.dest);
+  const coll = entry.alsoColl && !entry.collLost ? ' + Collection' : '';
   const dest = gone ? ' · its deck was deleted'
-    : entry.dest && entry.dest !== 'none' ? ` → ${esc(destLabel(entry.dest))}${entry.alsoColl ? ' + Collection' : ''}` : ' · not saved';
+    : entry.destLost ? ` · no longer in ${esc(destLabel(entry.dest))}${coll ? ` → Collection` : ''}`
+    : entry.dest && entry.dest !== 'none' ? ` → ${esc(destLabel(entry.dest))}${coll}` : ' · not saved';
   return `<li class="rev">
     <img src="${esc(c.thumb)}" alt="" loading="lazy">
     <div class="meta">

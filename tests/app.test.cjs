@@ -1737,6 +1737,61 @@ test('review (Sonnet): picking a printing with no foil finish makes a foil scan 
   assert.equal(entry.foil, false);
 });
 
+test('review (CodeRabbit): a foil-only printing makes a normal scan foil, and its Normal button is off', () => {
+  const a = app();
+  a.call('cache', card('sol-ring', { finishes: ['nonfoil', 'foil'] }));
+  a.call('cache', card('sol-foil', { finishes: ['foil'] }));
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  a.state().recent.push(entry);
+  a.call('addTo', 'collection', 'sol-ring', false);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-foil' }), 'moved');
+  assert.equal(entry.foil, true);
+  assert.deepEqual(json(a.state().collection).map(({ cardId, foil }) => ({ cardId, foil })), [{ cardId: 'sol-foil', foil: true }]);
+  assert.equal(a.call('changeScan', entry, { foil: false }), 'same', 'Normal can\'t make a nonfoil copy of it');
+  assert.match(a.call('reviewRowHtml', { entry, i: 0 }), /data-rev-foil data-i="0" disabled>Normal/);
+});
+
+test('review (CodeRabbit): a swapped collection copy keeps its trade mark', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  a.state().recent.push(entry);
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('setTrade', 'sol-ring', false, 1);
+  a.call('changeScan', entry, { cardId: 'sol-cmm' });
+  assert.deepEqual(json(a.state().collection).map(({ cardId, qty, trade }) => ({ cardId, qty, trade })),
+    [{ cardId: 'sol-cmm', qty: 1, trade: 1 }], 'still marked for trade');
+  // with more copies left behind, the old entry keeps its trade marks and none are invented
+  const b = app();
+  b.call('cache', card());
+  b.call('cache', otherPrinting());
+  const e2 = { cardId: 'sol-ring', foil: false, t: 1, dest: 'collection' };
+  b.state().recent.push(e2);
+  b.call('addTo', 'collection', 'sol-ring', false, 3);
+  b.call('setTrade', 'sol-ring', false, 1);
+  b.call('changeScan', e2, { cardId: 'sol-cmm' });
+  assert.deepEqual(json(b.state().collection).map(({ cardId, qty, trade }) => ({ cardId, qty, trade })),
+    [{ cardId: 'sol-ring', qty: 2, trade: 1 }, { cardId: 'sol-cmm', qty: 1, trade: undefined }]);
+});
+
+test('review (CodeRabbit): a destination that lost its copy is never touched again by that scan', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  const d = a.call('createDeck', 'Burn');
+  const entry = { cardId: 'sol-ring', foil: false, t: 1, dest: d.id };
+  a.state().recent.push(entry);
+  a.call('addTo', d.id, 'sol-cmm', false); // the deck holds the user's own CMM copy, not this scan's Sol Ring
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-cmm' }), 'recent-only');
+  assert.equal(entry.destLost, true);
+  assert.match(a.call('reviewRowHtml', { entry, i: 0 }), /no longer in Burn/);
+  assert.equal(a.call('changeScan', entry, { cardId: 'sol-ring' }), 'recent-only', 'a later change leaves it alone');
+  a.call('undoScan', entry);
+  assert.deepEqual(json(d.cards).map(({ cardId, qty }) => ({ cardId, qty })), [{ cardId: 'sol-cmm', qty: 1 }],
+    'Remove did not take the unrelated copy');
+});
+
 test('changeScan with nothing to change returns same and touches nothing', () => {
   const a = app();
   a.call('cache', card());
