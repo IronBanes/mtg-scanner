@@ -1671,6 +1671,211 @@ function renderCollection() {
     : `<li class="empty">${tradeOnly && !state.collection.some((e) => e.trade > 0) ? 'Nothing marked for trade yet. Open a card you own and set how many to trade.'
       : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`);
 }
+// ---------------------------------------------------------------- set completion (release 20)
+let setsPromise = null; // Scryfall's /sets data, fetched once per session (a failure is not cached: the next call retries)
+/** Scryfall's /sets list, shared by the importer and the Sets screens: one fetch per session. */
+function scryfallSets() {
+  if (!setsPromise) setsPromise = sf('/sets').then((r) => r.data).catch((e) => { setsPromise = null; throw e; });
+  return setsPromise;
+}
+/** Every set the collection has a cached card from: set code -> { name, cns (the distinct collector
+    numbers owned — any finish, condition or language), copies (total copies) }. Collection entries
+    whose card is not in the cache are skipped. Read off the collection at call time, never stored. */
+function ownedBySet() {
+  const by = new Map();
+  state.collection.forEach((e) => {
+    const c = state.cards[e.cardId];
+    if (!c || !c.set) return;
+    let s = by.get(c.set);
+    if (!s) { s = { name: c.set_name || c.set, cns: new Set(), copies: 0 }; by.set(c.set, s); }
+    if (c.cn !== undefined && c.cn !== null && String(c.cn) !== '') s.cns.add(String(c.cn)); // no number: can't count it
+    s.copies += Number(e.qty) || 0;
+  });
+  return by;
+}
+/** Set completion rows for the owned sets: { code, name, have, total, pct, released }. total is the
+    set's card_count from /sets (have itself when the set isn't in the list); have is the owned
+    collector numbers, capped at total; pct is a whole percent, 0–100. Sorted: pct down, then name. */
+function setProgress(owned, setsList) {
+  const byCode = new Map((setsList || []).map((s) => [s.code, s]));
+  const rows = [];
+  owned.forEach((o, code) => {
+    const s = byCode.get(code);
+    const total = s ? Math.max(0, Math.round(Number(s.card_count) || 0)) : o.cns.size;
+    const have = Math.min(o.cns.size, total);
+    // rounded down, so 100% only when every card is owned (499 / 500 is 99%, not 100%)
+    const pct = !total ? 0 : have >= total ? 100 : Math.min(99, Math.floor((have / total) * 100));
+    rows.push({ code, name: s?.name || o.name, have, total, pct, released: s?.released_at || '' });
+  });
+  return rows.sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+}
+let setSort = 'pct'; // the Sets list's sort: 'pct' (most complete), 'name' or 'released' (newest first) — session only
+/** The Sets screen (modal): one row per owned set — name, code, have / total · pct% and a thin bar —
+    sorted Most complete / Name / Newest. Tapping a row opens that set's detail. Counts come from the
+    collection at open time, so reopening after adding cards shows the new numbers. */
+async function openSetCompletion() {
+  const my = ++modalSeq;
+  const owned = ownedBySet();
+  if (!owned.size) return showModal(`<h2>Set completion</h2><p class="empty">Add cards to your collection to see set completion.</p>`);
+  showModal(`<h2>Set completion</h2><p class="muted">Loading sets…</p>`);
+  let sets;
+  try { sets = await scryfallSets(); }
+  catch { if (my === modalSeq) setsLoadFailed(); return; }
+  if (my !== modalSeq) return;
+  renderSetRows(owned, sets, my);
+}
+/** /sets couldn't load: say so, and offer Retry (a failure isn't cached, so it refetches). */
+function setsLoadFailed() {
+  showModal(`<h2>Set completion</h2>
+    <p class="empty">Couldn’t load the set list — check your connection.</p>
+    <div class="center"><button class="btn primary" id="setsRetry">Retry</button></div>`);
+  $('#setsRetry').onclick = () => openSetCompletion();
+}
+/** Draw the Sets list. Sorting only re-orders the loaded rows; /sets is never refetched. */
+function renderSetRows(owned, sets, my) {
+  if (my !== modalSeq) return;
+  const rows = setProgress(owned, sets);
+  if (setSort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name));
+  else if (setSort === 'released') rows.sort((a, b) => String(b.released).localeCompare(String(a.released)));
+  const selected = (v) => (v === setSort ? ' selected' : '');
+  showModal(`<h2>Set completion</h2>
+    <label class="field"><span>Sort</span>
+      <select id="setsSort">
+        <option value="pct"${selected('pct')}>Most complete</option>
+        <option value="name"${selected('name')}>Name</option>
+        <option value="released"${selected('released')}>Newest</option>
+      </select></label>
+    <ul class="cards sets-list">${rows.map((r) => `<li><button class="set-row" data-set="${esc(r.code)}">
+      <span class="sr-top"><span class="sr-name">${esc(r.name)} <span class="muted">${esc(r.code.toUpperCase())}</span></span>
+        <span class="sr-count">${r.have} / ${r.total} · ${r.have && !r.pct ? '<1' : r.pct}%</span></span>
+      <div class="bar"><span style="width:${r.pct}%"></span></div>
+    </button></li>`).join('')}</ul>`);
+  $('#setsSort').onchange = (e) => { setSort = e.target.value; renderSetRows(owned, sets, my); };
+  $$('[data-set]').forEach((b) => (b.onclick = () => openSetDetail(b.dataset.set)));
+}
+/** One set's cards, every page, per session — in here, never in state.cards: a whole set must not be
+    saved to the phone. `onpage(entry)` runs as each page arrives (a growing count); `stale()` stops the
+    load. A partial or failed load is not cached, so Retry starts fresh. */
+const setCardsCache = new Map(); // set code -> { list, done, failed }
+async function loadSetCards(code, onpage, stale) {
+  const cached = setCardsCache.get(code);
+  if (cached) return cached;
+  const entry = { list: [], done: false, failed: false };
+  try {
+    let url = `${SF}/cards/search?q=e:${encodeURIComponent(code)}&unique=prints&order=set&include_extras=true&include_variations=true`; // variations: rare alternate printings (107†)
+    while (url) {
+      const r = await sf(url);
+      if (stale && stale()) return entry; // the modal changed: stop loading, cache nothing
+      entry.list.push(...r.data);
+      if (onpage) onpage(entry);
+      url = r.has_more ? r.next_page : null;
+    }
+    entry.done = true;
+    setCardsCache.set(code, entry);
+  } catch (e) {
+    // Scryfall answers a search with no results with a 404: that's an empty set, not a failure to retry
+    if (e.status === 404 && !entry.list.length) { entry.done = true; setCardsCache.set(code, entry); }
+    else entry.failed = true;
+  }
+  return entry;
+}
+const SET_RARITIES = [['', 'All'], ['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['mythic', 'Mythic']];
+/** A raw (never-cached) card of a set search, as a set-detail row: image, name, number, rarity, price. */
+function rawCardBits(raw) {
+  const face = raw.card_faces && raw.card_faces[0];
+  const img = raw.image_uris || (face && face.image_uris) || {};
+  return {
+    id: raw.id, name: raw.name || (face && face.name) || '', cn: raw.collector_number, rarity: raw.rarity,
+    thumb: img.small || img.normal || '', price: raw.prices?.usd || raw.prices?.usd_foil || '',
+  };
+}
+/** A cached card (state.cards) as the same row bits — the Owned tab. */
+function cachedCardBits(c) {
+  return {
+    id: c.id, name: c.name, cn: c.cn, rarity: c.rarity, thumb: c.thumb,
+    price: c.prices?.usd || c.prices?.usd_foil || '',
+  };
+}
+/** One row of a set detail: thumbnail, name, #number, rarity, price (— without one); the Owned tab
+    adds how many you own. Tapping opens the card popup, which caches just that card. */
+function setCardRowHtml(b, qty = 0) {
+  return `<li data-open="${esc(b.id)}">
+    <img src="${esc(b.thumb)}" alt="" loading="lazy">
+    <div class="meta"><div class="n">${esc(b.name)}</div><div class="s">#${esc(b.cn)} · ${esc(b.rarity)}</div></div>
+    <div class="p"><b>${b.price ? money(b.price) : '—'}</b>${qty ? `<span>own ${qty}</span>` : ''}</div>
+  </li>`;
+}
+/** One set's detail (modal): the Missing list — every card of the set whose collector number you don't
+    own, in set order, with prices and what completing it costs — and the Owned list from the
+    collection. A rarity chip row filters both. The set's cards load once per session and never enter
+    saved data. */
+async function openSetDetail(code) {
+  const my = ++modalSeq; // a newer modal (or closing) makes this load stale
+  const ownSet = ownedBySet().get(code) || { name: code, cns: new Set(), copies: 0 };
+  showModal(`<div class="row gap"><button class="btn small ghost" id="setBack">‹ Sets</button></div>
+    <h2>${esc(ownSet.name)}</h2><div id="setBody"><p class="muted">Loading cards…</p></div>`);
+  $('#setBack').onclick = () => openSetCompletion();
+  let sets = null;
+  try { sets = await scryfallSets(); } catch {} // the shared /sets cache (the Sets screen loaded it); a failure falls back to owned-only counts
+  if (my !== modalSeq) return;
+  const setHead = setProgress(new Map([[code, ownSet]]), sets || [])[0];
+  let tab = 'missing', rarityFilter = '';
+  let entry = { list: [], done: false, failed: false };
+  const draw = () => {
+    if (my !== modalSeq) return;
+    const body = $('#setBody');
+    if (!body) return;
+    const want = (r) => !rarityFilter || r.rarity === rarityFilter;
+    const tabs = `<div class="seg deck-tabs" role="tablist" aria-label="Set cards">
+      <button type="button" class="seg-btn${tab === 'missing' ? ' active' : ''}" data-set-tab="missing">Missing</button>
+      <button type="button" class="seg-btn${tab === 'owned' ? ' active' : ''}" data-set-tab="owned">Owned</button></div>`;
+    const chips = `<div class="chips">${SET_RARITIES.map(([k, label]) => `<button type="button" class="chip${rarityFilter === k ? ' on' : ''}" data-rarity="${k}" aria-pressed="${rarityFilter === k ? 'true' : 'false'}">${label}</button>`).join('')}</div>`;
+    // once the set's cards are in, count against them, so "have / total" and "Missing N" always add up;
+    // before that (or if /sets failed) the /sets numbers, or just how many you own
+    const head = entry.done && entry.list.length
+      ? `${entry.list.filter((raw) => ownSet.cns.has(String(raw.collector_number ?? ''))).length} / ${entry.list.length} owned`
+      : sets ? `${setHead.have} / ${setHead.total} owned` : `${ownSet.cns.size} owned`;
+    let html = `<p class="muted">${head}</p>`;
+    // Owned comes from the collection, so it works even when the set's cards couldn't load
+    if (tab !== 'owned' && entry.failed) {
+      html += `${tabs}<p class="empty">Couldn’t load this set’s cards.</p>
+        <div class="center"><button class="btn primary" id="setRetry">Retry</button></div>`;
+    } else if (tab === 'owned') {
+      const qty = new Map(); // cardId -> copies owned in this set (any finish, condition or language)
+      state.collection.forEach((e) => {
+        const c = state.cards[e.cardId];
+        if (!c || c.set !== code || !want(c)) return;
+        qty.set(c.id, (qty.get(c.id) || 0) + (Number(e.qty) || 0));
+      });
+      const owned = [...qty.keys()].map((id) => ({ c: state.cards[id], n: qty.get(id) }))
+        .sort((x, y) => String(x.c.cn).localeCompare(String(y.c.cn), undefined, { numeric: true }));
+      html += tabs + chips + (owned.length
+        ? `<ul class="cards">${owned.map((r) => setCardRowHtml(cachedCardBits(r.c), r.n)).join('')}</ul>`
+        : `<p class="empty">No owned cards${rarityFilter ? ' of this rarity' : ''}.</p>`);
+    } else if (!entry.done) {
+      html += `${tabs}<p class="muted">Loading cards… ${entry.list.length}</p>`;
+    } else {
+      const missing = entry.list.filter((raw) => want(raw) && !ownSet.cns.has(String(raw.collector_number ?? '')));
+      let cost = 0, unpriced = 0;
+      missing.forEach((raw) => { const p = Number(raw.prices?.usd || raw.prices?.usd_foil) || 0; p ? cost += p : unpriced++; });
+      html += `${tabs}${chips}
+        <p class="warn">Missing ${missing.length} card${missing.length === 1 ? '' : 's'} · ${money(cost)} to complete${unpriced ? ` <span class="muted">(${unpriced} without a price)</span>` : ''}</p>`
+        + (missing.length ? `<ul class="cards">${missing.map((raw) => setCardRowHtml(rawCardBits(raw))).join('')}</ul>`
+          : `<p class="empty">${rarityFilter ? `Nothing missing — you own every ${esc(rarityFilter)} card in this set.` : 'Nothing missing — you own every card in this set.'}</p>`);
+    }
+    body.innerHTML = html;
+    $$('#setBody [data-set-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.setTab; draw(); }));
+    $$('#setBody [data-rarity]').forEach((b) => (b.onclick = () => { rarityFilter = b.dataset.rarity; draw(); }));
+    const retry = $('#setRetry');
+    if (retry) retry.onclick = () => openSetDetail(code);
+  };
+  draw(); // the loading state; each page updates it as it arrives
+  const loaded = await loadSetCards(code, (e) => { entry = e; draw(); }, () => my !== modalSeq);
+  if (my !== modalSeq) return; // the modal changed mid-load
+  entry = loaded;
+  draw();
+}
+
 // ---------------------------------------------------------------- decks
 let openDeckId = null;
 function createDeck(name, format = 'commander') {
@@ -2141,13 +2346,12 @@ function identifierOf(x) {
   if (x.set) return { name: frontName(x.name), set: x.set };
   return { name: frontName(x.name) };
 }
-let setCodesByName = null; // lowercased set name -> code, from Scryfall's /sets (fetched once per session)
+/** A set's code from its (lowercased) name — the shared /sets cache (see scryfallSets). */
 async function setCodeOfName(name) {
-  if (!setCodesByName) {
-    const r = await sf('/sets');
-    setCodesByName = new Map(r.data.map((x) => [x.name.toLowerCase(), x.code]));
-  }
-  return setCodesByName.get(String(name).trim().toLowerCase()) || '';
+  const sets = await scryfallSets();
+  // the last set with that name wins, as before the shared cache (two sets can share a name)
+  const want = String(name).trim().toLowerCase();
+  return sets.filter((x) => x.name.toLowerCase() === want).pop()?.code || '';
 }
 async function importList(text, dest, report) {
   const items = parseList(text);
@@ -2436,6 +2640,7 @@ function init() {
   $('#collRefreshBtn').onclick = () => doRefresh(state.collection.map((e) => e.cardId));
   $('#collCsvBtn').onclick = () => openExport('Collection', state.collection);
   $('#collImportBtn').onclick = () => importDialog('collection');
+  $('#collSetsBtn').onclick = () => openSetCompletion();
   $('#tradeCopy').onclick = () => copyText(tradeText(), 'Trade list copied');
   $('#tradeCsv').onclick = () => downloadCsv('mtg-trade-binder', tradeEntries().map((e) => ({ cardId: e.cardId, foil: e.foil, qty: e.trade, cond: condOf(e), lang: langOf(e) })));
   $('#newDeckBtn').onclick = () => { const n = prompt('Deck name?'); if (n && n.trim()) { const d = createDeck(n.trim()); openDeckId = d.id; renderDecks(); } };
@@ -2466,4 +2671,4 @@ function init() {
 init();
 
 // exposed for testing in the console
-window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, exportText, synergyTags, SYNERGY_RULES, state: () => state };
+window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, exportText, synergyTags, SYNERGY_RULES, ownedBySet, setProgress, scryfallSets, state: () => state };

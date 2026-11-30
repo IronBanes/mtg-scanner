@@ -3073,3 +3073,350 @@ test('review (CodeRabbit): ManaBox light_played ranks below good, so it reads as
   const a = app();
   assert.deepEqual(['light_played', 'Light Played', 'Lightly Played', 'good'].map((c) => a.call('condFromText', c)), ['HP', 'HP', 'LP', 'MP']);
 });
+// ---------------------------------------------------------------- release 20: set completion
+const SET = (code, name, cardCount, releasedAt, extra = {}) => ({ code, name, card_count: cardCount, released_at: releasedAt, ...extra });
+const SET_URL = (code) => 'https://api.scryfall.com/cards/search?q=e%3A' + code + '&unique=prints&order=set&include_extras=true';
+
+test('ownedBySet: distinct collector numbers across finishes/conditions, copies summed, uncached cards skipped', () => {
+  const a = app();
+  // one set: two printings of #263 (normal + a damaged Japanese foil) and one other number
+  a.call('cache', card('ring-a', { collector_number: '263' }));
+  a.call('cache', card('ring-foil', { collector_number: '263', prices: { usd: '1.00', usd_foil: '5.00' } }));
+  a.call('cache', card('opt-a', { name: 'Opt', oracle_id: 'opt-oracle', collector_number: '45' }));
+  a.call('addTo', 'collection', 'ring-a', false, 2, 'main', { cond: 'NM', lang: 'en' });
+  a.call('addTo', 'collection', 'ring-foil', true, 1, 'main', { cond: 'DMG', lang: 'ja' });
+  a.call('addTo', 'collection', 'opt-a', false, 3);
+  a.state().collection.push({ cardId: 'ghost', foil: false, qty: 4 }); // not in the cache: skipped
+  const by = a.call('ownedBySet');
+  assert.equal(by.size, 1, 'one set (uncached cards are skipped), keyed by set code');
+  assert.deepEqual(json([...by.keys()]), ['c21']);
+  const c21 = by.get('c21');
+  assert.equal(c21.name, 'Commander 2021');
+  assert.deepEqual(json([...c21.cns]), ['263', '45'], 'any finish, condition or language counts once');
+  assert.equal(c21.copies, 6, 'copies are summed');
+  // a cached card with no set is not a set
+  const b = app();
+  b.call('cache', card('ring-a', { set: '', set_name: '' }));
+  b.call('addTo', 'collection', 'ring-a', false);
+  assert.equal(b.call('ownedBySet').size, 0);
+});
+
+test('setProgress: totals from /sets card_count, have capped at total, pct whole, a set missing from the list, sorted by pct then name', () => {
+  const a = app(); // setProgress is pure: the sandbox is only where it lives
+  const owned = new Map([
+    ['znr', { name: 'Zendikar Rising', cns: new Set(['1', '2', '3']), copies: 5 }],
+    ['mh2', { name: 'Modern Horizons 2', cns: new Set(['60', '61']), copies: 2 }],
+    ['unk', { name: 'Unknown Event', cns: new Set(['9', '10', '11', '12']), copies: 4 }],
+  ]);
+  const sets = [SET('znr', 'Zendikar Rising', 280, '2020-09-25'), SET('mh2', 'Modern Horizons 2', 336, '2021-06-18')];
+  assert.deepEqual(json(a.call('setProgress', owned, sets)), [
+    { code: 'unk', name: 'Unknown Event', have: 4, total: 4, pct: 100, released: '' }, // not in /sets: total = have
+    { code: 'znr', name: 'Zendikar Rising', have: 3, total: 280, pct: 1, released: '2020-09-25' },
+    { code: 'mh2', name: 'Modern Horizons 2', have: 2, total: 336, pct: 0, released: '2021-06-18' }, // 0.6% rounds down
+  ], 'pct descending, then name');
+  // have is capped at total: numbers past card_count can't show more than the set
+  assert.deepEqual(json(a.call('setProgress', new Map([['p9', { name: 'Portal', cns: new Set(['1', '2', '3', '4']), copies: 4 }]]), [SET('p9', 'Portal', 3, '1999-05-01')])),
+    [{ code: 'p9', name: 'Portal', have: 3, total: 3, pct: 100, released: '1999-05-01' }]);
+  // review (Sonnet): pct rounds DOWN, so 100% means complete: 1 of 3 is 33%, 2 of 3 is 66%, 499 of 500 is 99%
+  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(['1']), copies: 1 }]]), [SET('x', 'X', 3, '2020-01-01')])[0].pct, 33);
+  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(['1', '2']), copies: 2 }]]), [SET('x', 'X', 3, '2020-01-01')])[0].pct, 66);
+  assert.equal(a.call('setProgress', new Map([['x', { name: 'X', cns: new Set(Array.from({ length: 499 }, (_, i) => String(i))), copies: 499 }]]), [SET('x', 'X', 500, '2020-01-01')])[0].pct, 99);
+  // an equal pct ties on name
+  assert.deepEqual(json(a.call('setProgress', new Map([
+    ['b', { name: 'B Set', cns: new Set(['1']), copies: 1 }], ['a', { name: 'A Set', cns: new Set(['1']), copies: 1 }],
+  ]), [SET('a', 'A Set', 100, '2020-01-01'), SET('b', 'B Set', 100, '2021-01-01')]).map((r) => r.code)), ['a', 'b']);
+  // card_count 0: nothing over 100, no divide-by-zero
+  assert.deepEqual(json(a.call('setProgress', new Map([['z', { name: 'Z', cns: new Set(['1']), copies: 1 }]]), [SET('z', 'Z', 0, '2020-01-01')])),
+    [{ code: 'z', name: 'Z', have: 0, total: 0, pct: 0, released: '2020-01-01' }]);
+});
+
+test('scryfallSets: fetched once per session, a failure is not cached, setCodeOfName still works on top', async () => {
+  let fetches = 0, respond = true;
+  const a = app({ route: (url) => {
+    if (url.pathname !== '/sets') return failure(404);
+    fetches++;
+    return respond ? ok({ data: [SET('c21', 'Commander 2021', 517, '2021-04-15'), SET('mir', 'Mirage', 350, '1996-10-07')] }) : failure(503);
+  } });
+  const one = a.call('scryfallSets'), two = a.call('scryfallSets');
+  assert.equal(await one, await two, 'both callers share one fetch');
+  assert.equal(fetches, 1, 'fetched once, not once per call');
+  assert.equal((await a.call('scryfallSets'))[0].code, 'c21');
+  assert.equal(fetches, 1, 'cached for the session');
+  // a failure is not cached: the next call retries the network
+  respond = false;
+  a.eval('setsPromise = null');
+  await assert.rejects(a.call('scryfallSets'));
+  respond = true;
+  assert.equal((await a.call('scryfallSets'))[1].code, 'mir');
+  assert.ok(fetches >= 3, 'the call after the failure hit the network again');
+  // the importer's set names still resolve through the same shared list
+  assert.equal(await a.call('setCodeOfName', 'commander 2021'), 'c21');
+  assert.equal(await a.call('setCodeOfName', '  Mirage '), 'mir');
+  assert.equal(await a.call('setCodeOfName', 'No Such Set'), '');
+});
+
+test('the Sets modal: loading, rows with have / total - pct, empty collection, error + Retry, the sort select', async () => {
+  let respond = true;
+  const all = {};
+  const a = app({ all, route: (url) => (url.pathname === '/sets' ? (respond ? ok({ data: [SET('znr', 'Zendikar Rising', 10, '2020-09-25'), SET('c21', 'Commander 2021', 417, '2021-04-15')] }) : failure(503)) : failure(404)) });
+  const modal = () => a.element('#modalBody').innerHTML;
+  const order = () => [...modal().matchAll(/data-set="([^"]+)"/g)].map((m) => m[1]);
+  // an empty collection never touches the network
+  await a.call('openSetCompletion');
+  assert.equal(a.requests.length, 0, 'nothing to count: no /sets fetch');
+  assert.match(modal(), /<p class="empty">Add cards to your collection to see set completion\.<\/p>/);
+  // cached cards in the collection: loading, then rows (the row elements exist before the wiring)
+  a.call('cache', card('z1', { name: 'Akiri', set: 'znr', set_name: 'Zendikar Rising', collector_number: '1' }));
+  a.call('cache', card('c1', { name: 'Sol Ring', oracle_id: 'sol-oracle', set: 'c21', set_name: 'Commander 2021', collector_number: '263' }));
+  a.state().collection.push({ cardId: 'z1', foil: false, qty: 1, added: 1 });
+  a.state().collection.push({ cardId: 'c1', foil: false, qty: 3, added: 2 });
+  all['[data-set]'] = ['znr', 'c21'].map((code) => {
+    const el = a.element('[data-set="' + code + '"]');
+    el.dataset = { set: code };
+    return el;
+  });
+  const loading = a.call('openSetCompletion');
+  assert.match(modal(), /Loading sets/, 'the loading state');
+  await loading;
+  assert.match(modal(), /<h2>Set completion<\/h2>/);
+  assert.match(modal(), /Zendikar Rising <span class="muted">ZNR<\/span>/);
+  assert.match(modal(), /1 \/ 10 · 10%/);
+  assert.match(modal(), /<div class="bar"><span style="width:10%"><\/span><\/div>/);
+  assert.deepEqual(order(), ['znr', 'c21'], 'most complete first (10% over 0%)');
+  // tapping a row opens that set's detail
+  await all['[data-set]'][0].onclick();
+  assert.match(modal(), /id="setBody"/, 'a detail modal opened');
+  // back to the list, then the sort select: Name, then Newest (released_at)
+  a.eval('setCardsCache.clear()');
+  await a.call('openSetCompletion');
+  a.element('#setsSort').onchange({ target: { value: 'name' } });
+  assert.deepEqual(order(), ['c21', 'znr'], 'sorted by name');
+  a.element('#setsSort').onchange({ target: { value: 'released' } });
+  assert.deepEqual(order(), ['c21', 'znr'], 'newest released_at first (2021 over 2020)');
+  a.element('#setsSort').onchange({ target: { value: 'pct' } });
+  assert.deepEqual(order(), ['znr', 'c21'], 'most complete first again');
+  // a network error says so, with a Retry that refetches (the failure isn't cached)
+  respond = false;
+  a.eval('setsPromise = null');
+  await a.call('openSetCompletion');
+  assert.match(modal(), /Couldn’t load the set list — check your connection\./);
+  assert.ok(modal().includes('id="setsRetry"'), 'a Retry button');
+  respond = true;
+  await a.element('#setsRetry').onclick();
+  assert.match(modal(), /data-set="znr"/, 'retry refetched the list');
+});
+
+test('the set detail: both pages load, Missing excludes owned collector numbers, the cost line, rarity chips, the Owned tab, nothing saved into state.cards', async () => {
+  const mir1 = card('mir-1', { name: 'Sol Ring', set: 'mir', set_name: 'Mirage', collector_number: '1', rarity: 'uncommon', prices: { usd: '2.00' } });
+  const mir2 = card('mir-2', { name: 'Opt', oracle_id: 'opt-oracle', set: 'mir', set_name: 'Mirage', collector_number: '45', rarity: 'common', prices: { usd: '0.10' } });
+  const mir3 = card('mir-3', { name: 'Lightning Bolt', oracle_id: 'bolt-oracle', set: 'mir', set_name: 'Mirage', collector_number: '92', rarity: 'rare', prices: { usd: null, usd_foil: null } });
+  let searches = 0;
+  const all = {};
+  const a = app({ all, route: (url) => {
+    if (url.pathname === '/sets') return ok({ data: [SET('mir', 'Mirage', 3, '1996-10-07')] });
+    if (url.pathname === '/cards/mir-2') return ok(mir2);
+    if (url.pathname === '/cards/search') {
+      searches++;
+      assert.equal(url.searchParams.get('unique'), 'prints');
+      assert.equal(url.searchParams.get('order'), 'set');
+      assert.equal(url.searchParams.get('include_extras'), 'true');
+      assert.match(url.searchParams.get('q') || '', /^e:mir$/, 'the set search');
+      return ok(searches === 1
+        ? { data: [mir1, mir2], has_more: true, next_page: SET_URL('mir') + '&page=2' }
+        : { data: [mir3], has_more: false });
+    }
+    return failure(404);
+  } });
+  a.call('cache', card('own-1', { name: 'Sol Ring', set: 'mir', set_name: 'Mirage', collector_number: '1' }));
+  a.call('addTo', 'collection', 'own-1', false, 2, 'main', { cond: 'LP', lang: 'ja' }); // owned: any condition, any language
+  // the tab buttons and rarity chips exist before the modal's wiring
+  all['#setBody [data-set-tab]'] = ['missing', 'owned'].map((t) => {
+    const el = a.element('#setBody [data-set-tab="' + t + '"]');
+    el.dataset = { setTab: t };
+    return el;
+  });
+  all['#setBody [data-rarity]'] = ['', 'common', 'uncommon', 'rare', 'mythic'].map((r) => {
+    const el = a.element('#setBody [data-rarity="' + r + '"]');
+    el.dataset = { rarity: r };
+    return el;
+  });
+  const cardsBefore = new Set(Object.keys(a.state().cards));
+  const body = () => a.element('#setBody').innerHTML;
+  const opens = () => [...body().matchAll(/data-open="([^"]+)"/g)].map((m) => m[1]);
+  const chip = (r) => all['#setBody [data-rarity]'].find((el) => el.dataset.rarity === r);
+  await a.call('openSetDetail', 'mir');
+  assert.match(a.element('#modalBody').innerHTML, /‹ Sets/, 'the back button');
+  assert.equal(searches, 2, 'both pages loaded');
+  assert.match(body(), /<p class="muted">1 \/ 3 owned<\/p>/, 'the have / total line (one distinct number owned)');
+  // Missing (default): every card of the set whose number isn't owned, in set order
+  assert.deepEqual(opens(), ['mir-2', 'mir-3'], 'the owned #1 is excluded');
+  assert.ok(!body().includes('data-open="own-1"'), 'the owned printing is not listed in Missing');
+  assert.match(body(), /Missing 2 cards · \$0\.10 to complete <span class="muted">\(1 without a price\)<\/span>/);
+  assert.match(body(), /#92 · rare/);
+  assert.match(body(), /—<\/b>/, 'an unpriced card shows an em dash');
+  // the rarity chips filter the list and the total
+  chip('rare').onclick();
+  assert.deepEqual(opens(), ['mir-3'], 'only the rare one');
+  assert.match(body(), /Missing 1 card · \$0\.00 to complete/, 'mir3 has no price: counted, not priced');
+  chip('mythic').onclick();
+  assert.match(body(), /Missing 0 cards · \$0\.00 to complete/);
+  // review (CodeRabbit): under a filter it says that rarity is complete, not the whole set
+  assert.match(body(), /you own every mythic card in this set/, 'the empty-missing line under a filter');
+  assert.ok(!body().includes('you own every card in this set'));
+  chip('').onclick(); // All
+  assert.match(body(), /Missing 2 cards · \$0\.10 to complete/);
+  assert.ok(!body().includes('data-open="mir-1"'), '#1 is owned: it stays out of Missing');
+  // the Owned tab: the cached owned card, same row style, with its quantity
+  all['#setBody [data-set-tab]'][1].onclick();
+  assert.deepEqual(opens(), ['own-1'], 'one owned card of this set');
+  assert.match(body(), /own 2/);
+  assert.match(body(), /#1 · uncommon/);
+  chip('common').onclick();
+  assert.match(body(), /No owned cards of this rarity\./);
+  chip('').onclick();
+  all['#setBody [data-set-tab]'][0].onclick(); // back to Missing
+  // nothing entered saved data: the set's cards were never cached
+  assert.deepEqual([...Object.keys(a.state().cards)], [...cardsBefore], 'nothing added to state.cards');
+  // opening a row loads it through openCard as usual (that one card is cached, as today)
+  await a.call('openFromEl', { dataset: { open: 'mir-2' } });
+  assert.ok(a.state().cards['mir-2'], 'openCard cached the opened card');
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Opt<\/h2>/);
+  // the complete set is cached per session: reopening makes no new searches
+  const before = searches;
+  await a.call('openSetDetail', 'mir');
+  assert.equal(searches, before, 'the complete set came from the session cache');
+  assert.match(body(), /Missing 2 cards/);
+});
+
+test('the set detail: unpriced cards are counted and marked, and a failed load shows the error + Retry', async () => {
+  const mir2 = card('mir-2', { name: 'Opt', set: 'mir', set_name: 'Mirage', collector_number: '45', rarity: 'common', prices: { usd: '0.10' } });
+  const mir3 = card('mir-3', { name: 'Lightning Bolt', set: 'mir', set_name: 'Mirage', collector_number: '92', rarity: 'rare', prices: { usd: null, usd_foil: null } });
+  let respond = true;
+  const a = app({ route: (url) => {
+    if (url.pathname === '/sets') return ok({ data: [SET('mir', 'Mirage', 2, '1996-10-07')] });
+    if (url.pathname === '/cards/search') return respond ? ok({ data: [mir2, mir3], has_more: false }) : failure(503);
+    return failure(404);
+  } });
+  const body = () => a.element('#setBody').innerHTML;
+  await a.call('openSetDetail', 'mir');
+  assert.match(body(), /Missing 2 cards · \$0\.10 to complete <span class="muted">\(1 without a price\)<\/span>/);
+  assert.match(body(), /—<\/b>/, 'an unpriced card shows an em dash');
+  // a failed load says so, with a Retry that refetches (the failure isn't cached)
+  respond = false;
+  a.eval('setCardsCache.clear()');
+  await a.call('openSetDetail', 'mir');
+  assert.match(body(), /Couldn’t load this set’s cards\./);
+  assert.ok(body().includes('id="setRetry"'), 'a Retry button');
+  assert.equal(a.eval('setCardsCache.size'), 0, 'the failed load was not cached');
+  respond = true;
+  await a.element('#setRetry').onclick();
+  assert.match(body(), /Missing 2 cards/, 'the retry refetched');
+});
+
+test('a stale set load stops when the modal changes, and the back button reopens the Sets list', async () => {
+  let respond = true, pending = null;
+  const a = app({ route: (url) => {
+    if (url.pathname === '/sets') return ok({ data: [SET('mir', 'Mirage', 2, '1996-10-07'), SET('znr', 'Zendikar Rising', 100, '2020-09-25')] });
+    if (url.pathname === '/cards/search') {
+      if (respond) return ok({ data: [card('mir-1', { set: 'mir', set_name: 'Mirage', collector_number: '99' })], has_more: false });
+      return new Promise((resolve) => { pending = () => resolve(ok({ data: [card('mir-late', { set: 'mir', set_name: 'Mirage', collector_number: '77' })], has_more: false })); });
+    }
+    return failure(404);
+  } });
+  a.call('cache', card('mir-own', { name: 'Sol Ring', set: 'mir', set_name: 'Mirage', collector_number: '1' }));
+  a.call('addTo', 'collection', 'mir-own', false, 1);
+  // a page load left pending when the modal changes: it must stop and cache nothing
+  respond = false;
+  a.eval('setCardsCache.clear()'); // the earlier successful load is cached; start a fresh one
+  const loading = a.call('openSetDetail', 'mir');
+  await new Promise((r) => setTimeout(r, 0)); // let the load reach its pending fetch
+  a.call('hideModal'); // the modal changed: the pending load is stale
+  await pending();
+  await loading;
+  assert.equal(a.eval('setCardsCache.size'), 0, 'a stale load caches nothing');
+  assert.ok(!a.state().cards['mir-late'], 'nothing was cached from the stale page');
+  // the back button reopens the Sets list, with counts recomputed from the collection
+  respond = true;
+  await a.call('openSetCompletion');
+  await a.call('openSetDetail', 'mir');
+  await a.element('#setBack').onclick();
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Set completion<\/h2>/, 'back on the Sets list');
+  assert.match(a.element('#modalBody').innerHTML, /data-set="mir"/);
+  assert.match(a.element('#modalBody').innerHTML, /50%/, 'mir: 1 of 2');
+  assert.ok(!a.element('#modalBody').innerHTML.includes('id="setBody"'), 'the detail body is gone');
+});
+
+test('after adding a card from a set’s Missing list, reopening shows the new numbers', async () => {
+  const a = app({ route: (url) => {
+    if (url.pathname === '/sets') return ok({ data: [SET('mir', 'Mirage', 3, '1996-10-07')] });
+    if (url.pathname === '/cards/search') return ok({ data: [card('mir-2', { name: 'Opt', set: 'mir', set_name: 'Mirage', collector_number: '45' })], has_more: false });
+    return failure(404);
+  } });
+  a.call('cache', card('mir-own', { name: 'Sol Ring', set: 'mir', set_name: 'Mirage', collector_number: '1' }));
+  a.call('addTo', 'collection', 'mir-own', false, 1);
+  await a.call('openSetCompletion');
+  assert.match(a.element('#modalBody').innerHTML, /33%/, 'mir: 1 of 3');
+  await a.call('openSetDetail', 'mir');
+  assert.match(a.element('#setBody').innerHTML, /Missing 1 card/, '#45 (the set\'s only other card) is missing');
+  // the user adds #45 from the Missing list (the card popup, as usual), then reopens
+  a.call('cache', card('mir-2', { name: 'Opt', set: 'mir', set_name: 'Mirage', collector_number: '45' }));
+  a.call('addTo', 'collection', 'mir-2', false, 1);
+  await a.call('openSetCompletion'); // a fresh open recomputes from the collection
+  assert.match(a.element('#modalBody').innerHTML, /2 \/ 3 · 66%/, 'mir now: 2 of 3');
+});
+test('review: a set you own a card of never reads 0% — it says <1%', async () => {
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [{ code: 'c21', name: 'Commander 2021', card_count: 1067, released_at: '2021-04-23' }] }) : failure(404)) });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false);
+  await a.call('openSetCompletion');
+  assert.match(a.element('#modalBody').innerHTML, /1 \/ 1067 · &lt;1%|1 \/ 1067 · <1%/);
+});
+
+test('review (Sonnet): a set search with no results is an empty set, not a load failure', async () => {
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [] }) : failure(404)) });
+  a.call('cache', card('odd', { set: 'zzz', set_name: 'Odd Set' }));
+  a.call('addTo', 'collection', 'odd', false);
+  await a.call('openSetDetail', 'zzz');
+  const body = a.element('#setBody').innerHTML;
+  assert.ok(!body.includes('Couldn'), 'no endless "Couldn\'t load" + Retry');
+  assert.match(body, /Missing 0 cards/);
+});
+
+test('review (Sonnet): once a set\'s cards load, the header counts against them; a card without a number isn\'t counted', async () => {
+  const raw = (cn) => ({ id: 'r' + cn, name: 'Card ' + cn, collector_number: cn, rarity: 'common', prices: { usd: '0.10' }, image_uris: { small: '' } });
+  const a = app({ route: (url) => (url.pathname === '/sets' ? ok({ data: [{ code: 'c21', name: 'Commander 2021', card_count: 999, released_at: '2021-04-23' }] })
+    : ok({ data: ['262', '263', '264'].map(raw), has_more: false })) });
+  a.call('cache', card()); // c21 #263
+  a.call('cache', card('nonum', { collector_number: '' }));
+  a.call('addTo', 'collection', 'sol-ring', false);
+  a.call('addTo', 'collection', 'nonum', false);
+  assert.deepEqual(json([...a.call('ownedBySet').get('c21').cns]), ['263'], 'the card with no number adds nothing');
+  await a.call('openSetDetail', 'c21');
+  const body = a.element('#setBody').innerHTML;
+  assert.match(body, /1 \/ 3 owned/, 'counted against the 3 cards the set really lists, not card_count 999');
+  assert.match(body, /Missing 2 cards/);
+});
+
+test('review (Sonnet): two sets with one name: the importer takes the last, as before', async () => {
+  const a = app({ route: () => ok({ data: [{ code: 'aaa', name: 'Twin' }, { code: 'bbb', name: 'Twin' }] }) });
+  assert.equal(await a.call('setCodeOfName', 'twin'), 'bbb');
+});
+
+test('review (CodeRabbit): the set search asks for rare variations; a failed load keeps the Owned tab working', async () => {
+  const ownedTab = { dataset: { setTab: 'owned' } };
+  const a = app({
+    route: (url) => (url.pathname === '/sets' ? ok({ data: [] }) : failure(503, 'down')),
+    all: { '#setBody [data-set-tab]': [ownedTab] },
+  });
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  await a.call('openSetDetail', 'c21');
+  const search = a.requests.find((r) => r.url.pathname === '/cards/search');
+  assert.equal(search.url.searchParams.get('include_variations'), 'true');
+  const body = () => a.element('#setBody').innerHTML;
+  assert.match(body(), /Couldn’t load this set’s cards/);
+  assert.match(body(), /data-set-tab="owned"/, 'the tabs stay');
+  ownedTab.onclick(); // tap Owned
+  assert.match(body(), /own 2/, 'Owned lists the collection’s card even though the search failed');
+  assert.ok(!body().includes('Couldn’t load'));
+});
