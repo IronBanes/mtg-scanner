@@ -76,7 +76,7 @@ const defaultState = () => ({
   collection: [],     // {cardId, foil, qty, added, trade?} — trade: copies of this entry for trade (0..qty, key absent when 0)
   decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
   recent: [],         // {cardId, foil, t}
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false },
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -495,6 +495,9 @@ function thresholdCanvas(c, binarize) {
 
 const NAME_ZONE = { x: 0.05, y: 0.025, w: 0.75, h: 0.095 };
 const SET_ZONE = { x: 0.03, y: 0.89, w: 0.47, h: 0.085 };
+// Pre-2015 cards print no set code: "347/350" and "™ & © 1993-2002 Wizards…" sit in the full-width
+// bottom strip, centred or to the right, so the left-half SET zone usually misses them.
+const OLD_SET_ZONE = { x: 0.06, y: 0.88, w: 0.88, h: 0.105 };
 const NAME_VARIANTS = [
   { zone: NAME_ZONE, bin: false },
   { zone: NAME_ZONE, bin: true },
@@ -524,6 +527,45 @@ function parseSetLine(text) {
   const hasCode = !/ILLUS|WIZARDS/.test(t);
   const sets = !hasCode ? [] : [...t.matchAll(/\b([A-Z0-9]{3,5})\b\s*[•·*.\-]?\s*(?:EN|EM|FN|ENG)?\b/g)].map((m) => m[1]).filter((s) => /[A-Z]/.test(s) && !['EN', 'ENG', 'TM'].includes(s));
   return { num, sets };
+}
+
+/** The bottom strip of a card printed before set codes (about 1997–2014): a collector number and a
+    copyright year. `num` is the first half of an N/M pair (leading zeros dropped), `year` the LAST
+    4-digit year 1993–2030 in the text — a range "1993-2002" means 2002, when this printing was made. */
+function parseOldLine(text) {
+  const t = String(text);
+  const num = (t.match(/\b0*(\d{1,3})\s*\/\s*\d{1,3}\b/) || [])[1]; // "2002/350" is a misread year, not a number
+  const years = [...t.matchAll(/\b(\d{4})\b/g)].map((m) => Number(m[1])).filter((y) => y >= 1993 && y <= 2030);
+  return { num, year: years.length ? years[years.length - 1] : undefined };
+}
+
+/** Find the right printing of a card whose bottom line has a collector number and/or copyright year but no
+    set code: one search by name, number (when read) and year (when read). Keeps same-oracle, non-digital
+    printings and prefers the one released in that year; with a year alone it picks only a single match. A 404 or a network error returns null (the name
+    match stays), never throws. Cached per name|num|year for the session, so the second, confirming frame
+    of auto-scan makes no new request and both frames pick the same printing. */
+const printingCache = new Map();
+async function printingByNumber(card, num, year) {
+  const key = `${card.name}|${num}|${year || ''}`;
+  if (printingCache.has(key)) return printingCache.get(key);
+  let printing = null;
+  try {
+    const q = `!"${card.name}"` + (num ? ` cn:${num}` : '') + (year ? ` year>=${year - 1} year<=${year}` : '');
+    const res = await sf('/cards/search?unique=prints&q=' + encodeURIComponent(q));
+    const rows = (res.data || []).filter((p) => p.oracle_id === card.oracle_id && !p.digital);
+    const inYear = year ? rows.filter((p) => Number(String(p.released_at || '').slice(0, 4)) === year) : [];
+    // with a number: the printing from that year, else the first; with only a year (the tiny number was
+    // unreadable): only when exactly one paper printing came out that year, never a guess between several
+    // with a number: that year's printing, else the only one with that number (a number alone can match modern
+    // reprints too, so never pick between several); with only a year: only when exactly one came out that year
+    // two printings sharing the number and the year are as ambiguous as none: no pick either way
+    const one = (list) => (list.length === 1 ? list[0] : null);
+    printing = num ? (inYear.length ? one(inYear) : one(rows)) : one(inYear);
+  } catch (e) {
+    if (e.status !== 404) return null; // a network hiccup: keep the name match now, but don't remember "none"
+  }
+  printingCache.set(key, printing);
+  return printing;
 }
 
 /** Does an OCR read look like a card name rather than texture noise? Names are a few mostly-long words;
@@ -576,12 +618,27 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
       const setCanvas = cropForOcr(src, rect, SET_ZONE, 700);
       const r2 = await w.recognize(setCanvas);
       const { num, sets } = parseSetLine(r2.data.text);
+      let matched = false;
       if (num) {
         for (const s of sets.slice(0, 3)) {
           try {
             const p = await sf(`/cards/${s.toLowerCase()}/${num}`);
-            if (p.oracle_id === card.oracle_id) { card = p; break; }
+            if (p.oracle_id === card.oracle_id) { card = p; matched = true; break; }
           } catch {}
+        }
+      }
+      // No set code (or none of them matched): an older card prints just its collector number and a
+      // copyright year across the full-width bottom strip. One extra OCR pass and at most one request.
+      if (!matched) {
+        await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•·- ' });
+        const oldCanvas = cropForOcr(src, rect, OLD_SET_ZONE, 900);
+        const r3 = await w.recognize(oldCanvas);
+        const { num: oldNum, year } = parseOldLine(r3.data.text);
+        // set codes are printed since 2015 (M15): a later copyright year means a modern card whose set code just
+        // didn't read, and its year would pick some other printing, so only older years are used
+        if ((oldNum || year) && !(year >= 2015)) {
+          const p = await printingByNumber(card, oldNum, year);
+          if (p) card = p;
         }
       }
     } catch (e) { console.warn('set ocr failed', e); }
@@ -747,7 +804,9 @@ async function loopAuto() {
       } else {
         cam.misses = 0;
         // need the same card twice in a row; re-add the same name only after the frame changed
-        if (cam.lastSeen === card.id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
+        // two frames must agree on the card (oracle id), not the printing: the printing comes from a small, noisy
+        // bottom-line read on older cards and can differ between frames; the confirming frame's printing is added
+        if (cam.lastSeen === card.oracle_id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
           const s = cache(card); addScanned(s, { quiet: true }); beep();
           cam.lastAdded = card.oracle_id; cam.gap = false;
           outline('found'); status(`✓ ${s.name} — ${money(unitPrice(s, foilOn()))}. Next card!`);
@@ -758,7 +817,7 @@ async function loopAuto() {
         } else if (!$('#camera').classList.contains('found')) {
           outline(null); // the card already added is still in view: nothing to hold still for
         }
-        cam.lastSeen = card.id;
+        cam.lastSeen = card.oracle_id;
       }
     } catch (e) { status('Error: ' + e.message); await sleep(800); }
     finally { cam.busy = false; }
@@ -840,18 +899,26 @@ function setTrade(cardId, foil, n) {
 }
 
 /** A scan happened: log it in recent, and add to the chosen destination. */
+/** Settings → "When adding to a deck, also add to my collection": true when adding to dest should also add the
+    same copies to the collection (a deck destination only; adding to the collection itself is unchanged). */
+function alsoToCollection(dest) {
+  return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection' && state.decks.some((d) => d.id === dest);
+}
 function addScanned(card, { quiet } = {}) {
-  const foil = foilOn(), dest = state.settings.dest;
+  const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
   const entry = { cardId: card.id, foil, t: Date.now(), dest };
+  if (also) entry.alsoColl = true; // so Undo takes it out of the collection too
   state.recent.unshift(entry); state.recent = state.recent.slice(0, 300);
   if (dest !== 'none') addTo(dest, card.id, foil);
+  if (also) addTo('collection', card.id, foil);
   save(); renderRecent();
-  const msg = dest === 'none' ? `${card.name} — ${money(unitPrice(card, foil))}` : `Added ${card.name} to ${destLabel(dest)}`;
+  const msg = dest === 'none' ? `${card.name} — ${money(unitPrice(card, foil))}` : `Added ${card.name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`;
   if (!quiet || dest !== 'none') toast(msg, 'Undo', () => undoScan(entry));
 }
 function undoScan(entry) {
   const i = state.recent.indexOf(entry); if (i >= 0) state.recent.splice(i, 1);
   if (entry.dest !== 'none') removeFrom(entry.dest, entry.cardId, entry.foil);
+  if (entry.alsoColl) removeFrom('collection', entry.cardId, entry.foil);
   save(); renderAll();
 }
 
@@ -1045,7 +1112,9 @@ async function openCard(cardId, { afterAdd, defaultDest, printFilter } = {}) {
     const id = $('#printSel').value, qty = Math.max(1, parseInt($('#addQty').value) || 1);
     const foil = $('#addFoil').checked, dest = destSel.value;
     addTo(dest, id, foil, qty, boardSel.value);
-    hideModal(); toast(`Added ${qty}× ${state.cards[id].name} to ${destLabel(dest)}`);
+    const also = alsoToCollection(dest);
+    if (also) addTo('collection', id, foil, qty);
+    hideModal(); toast(`Added ${qty}× ${state.cards[id].name} to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     renderAll(); afterAdd && afterAdd();
   };
   // For-trade steppers: setTrade, then update the number in place (the popup stays open) and re-render behind it
@@ -1431,6 +1500,8 @@ function openSettings() {
   const bytes = (localStorage.getItem(STORE_KEY) || '').length;
   showModal(`<h2>Settings & backup</h2>
     <label class="toggle"><input type="checkbox" id="setSound" ${state.settings.sound ? 'checked' : ''}> Beep when a card is recognized</label>
+    <label class="toggle"><input type="checkbox" id="setAlsoColl" ${state.settings.alsoCollection ? 'checked' : ''}> When adding to a deck, also add to my collection</label>
+    <p class="muted">Scans, Add in a card's popup, and “Add all to…” then put the same copies in your collection too (Undo on a scan takes it out of both). Importing a deck list never does.</p>
     <label class="toggle"><input type="checkbox" id="setOldCards" ${state.settings.oldCards ? 'checked' : ''}> Scanning old cards (1993–2003)</label>
     <p class="muted">Auto-scan then also tries the old-card name reading on every frame. It's slower, so leave it off for newer cards. The shutter and Photo buttons always try it.</p>
     <p class="muted">“Exact printing” on the Scan tab also reads the set code / collector number at the bottom of newer cards (2015+) so the right version and price are picked. Turn it off for faster scanning.</p>
@@ -1451,6 +1522,7 @@ function openSettings() {
   }));
   $('#setSound').onchange = (e) => { state.settings.sound = e.target.checked; save(); };
   $('#setOldCards').onchange = (e) => { state.settings.oldCards = e.target.checked; save(); };
+  $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#bkExport').onclick = async () => {
     const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1530,7 +1602,19 @@ document.addEventListener('click', (e) => {
     renderAll(); return;
   }
   const o = e.target.closest('[data-open]');
-  if (o) openCard(o.dataset.open, { defaultDest: state.settings.searchDest || (openDeckId && $('#view-decks').classList.contains('active') ? openDeckId : undefined) });
+  if (o) openFromEl(o);
+});
+/** Open the card an element points at (data-open), adding to the open deck by default when in the Decks view. */
+function openFromEl(o) {
+  return openCard(o.dataset.open, { defaultDest: state.settings.searchDest || (openDeckId && $('#view-decks').classList.contains('active') ? openDeckId : undefined) });
+}
+// keyboard: Enter or Space on a focusable card link (role="button", e.g. Stats card names) opens it like a tap
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const o = e.target.closest?.('[data-open][role="button"]');
+  if (!o) return;
+  e.preventDefault(); // Space would otherwise scroll the page
+  openFromEl(o);
 });
 
 /** Sticky "a new release is waiting" notice: Reload swaps to it, or reloads directly if another tab already did. */
@@ -1575,8 +1659,9 @@ function init() {
     $('#bulkDest').onchange = (e) => handleNewDeckOption(e.target, (id) => ($('#bulkDest').innerHTML = destOptions(id || 'collection', { includeNone: false })));
     $('#bulkGo').onclick = () => {
       const dest = $('#bulkDest').value;
-      items.forEach((r) => { addTo(dest, r.cardId, r.foil); r.dest = dest; });
-      save(); hideModal(); renderAll(); toast(`Added ${items.length} cards to ${destLabel(dest)}`);
+      const also = alsoToCollection(dest);
+      items.forEach((r) => { addTo(dest, r.cardId, r.foil); r.dest = dest; if (also) { addTo('collection', r.cardId, r.foil); r.alsoColl = true; } });
+      save(); hideModal(); renderAll(); toast(`Added ${items.length} cards to ${destLabel(dest)}${also ? ' + Collection' : ''}`);
     };
   };
 
@@ -1622,4 +1707,4 @@ function init() {
 init();
 
 // exposed for testing in the console
-window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseList, toCsv, synergyTags, SYNERGY_RULES, state: () => state };
+window.__mtg = { cropForOcr, printMatches, findCardEdges, identifyNearGuide, grayOf, boxBlur, identifyFrom, cleanName, parseSetLine, parseOldLine, printingByNumber, parseList, toCsv, synergyTags, SYNERGY_RULES, state: () => state };

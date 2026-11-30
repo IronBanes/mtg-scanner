@@ -14,7 +14,7 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
@@ -349,6 +349,248 @@ test('boxBlur averages a gray channel in place and leaves radius 0 alone', () =>
   assert.deepEqual([blurred[0], blurred[4], blurred[8]], [45, 30, 45], 'each pixel is the mean of its in-bounds neighbours');
   const same = json(a.eval(`(() => { const d = new Uint8ClampedArray(${JSON.stringify(strip)}); boxBlur(d, 3, 1, 0); return [...d]; })()`));
   assert.deepEqual(same, strip);
+});
+
+// ---------------------------------------------------------------- older printings (release 13)
+test('parseOldLine reads a collector number and the last copyright year', () => {
+  const a = app();
+  const parsed = (line) => { const { num, year } = a.call('parseOldLine', line); return { num: num ?? null, year: year ?? null }; };
+  assert.deepEqual(parsed('™ & © 1993-2002 Wizards of the Coast, Inc. 347/350'), { num: '347', year: 2002 },
+    'a range ends in 2002, when this printing was made');
+  assert.deepEqual(parsed('13/145'), { num: '13', year: null }, 'a number with no year');
+  assert.deepEqual(parsed('003/350'), { num: '3', year: null }, 'leading zeros are dropped');
+  assert.deepEqual(parsed('Illus. Glen Angus'), { num: null, year: null }, 'an artist line is nothing');
+  assert.deepEqual(parsed('1234'), { num: null, year: null }, 'years outside 1993-2030 are ignored');
+  // a modern set-code line has no 4-digit year, so it must not yield a bogus one
+  assert.deepEqual(parsed('U 0263 C21 • EN'), { num: null, year: null });
+});
+
+test('exact mode finds an older printing by collector number and year, cached for the session', async () => {
+  const ons = card('ons', { name: 'Forest', oracle_id: 'forest-oracle', set: 'ons', set_name: 'Onslaught', collector_number: '347', released_at: '2002-10-01' });
+  const ody = card('ody', { name: 'Forest', oracle_id: 'forest-oracle', set: 'ody', set_name: 'Odyssey', collector_number: '347', released_at: '2001-09-01' });
+  let searches = 0;
+  const a = app({
+    // name, SET_ZONE, OLD_SET_ZONE — twice: the second, confirming frame of auto-scan
+    ocr: ['Forest', 'Illus. Christopher Rush\n©1993-2002 Wizards of the Coast', '™ & © 1993-2002 Wizards of the Coast, Inc. 347/350',
+      'Forest', 'Illus. Christopher Rush\n©1993-2002 Wizards of the Coast', '™ & © 1993-2002 Wizards of the Coast, Inc. 347/350'],
+    route: (url) => {
+      if (url.pathname === '/cards/named') return ok(card('forest-any', { name: 'Forest', oracle_id: 'forest-oracle' }));
+      if (url.pathname === '/cards/search') {
+        searches++;
+        assert.equal(url.searchParams.get('unique'), 'prints');
+        assert.equal(url.searchParams.get('q'), '!"Forest" cn:347 year>=2001 year<=2002');
+        return ok({ data: [ody, ons] }); // Odyssey first in the results: the year picks Onslaught
+      }
+      return failure(404);
+    },
+  });
+  const first = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(first.card.id, 'ons', 'the Onslaught printing matches the copyright year');
+  assert.equal(first.card.name, 'Forest');
+  assert.equal(searches, 1);
+  // auto-scan's second, confirming frame: the cache answers, no new request, same printing
+  const second = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(second.card.id, 'ons');
+  assert.equal(searches, 1, 'the session cache makes no new request');
+});
+
+test('"also add to my collection": scans into a deck add to both, Undo removes both, off changes nothing', () => {
+  const a = app();
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  const deckQty = () => d.cards.reduce((s, e) => s + e.qty, 0), collQty = () => a.state().collection.reduce((s, e) => s + e.qty, 0);
+  a.state().settings.dest = d.id;
+  // off (default): deck only
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.deepEqual([deckQty(), collQty()], [1, 0]);
+  // on: deck and collection, and the toast says so
+  a.state().settings.alsoCollection = true;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.deepEqual([deckQty(), collQty()], [2, 1]);
+  assert.match(a.element('#toast').innerHTML, /to Burn \+ Collection/);
+  // Undo takes it out of both
+  a.call('undoScan', a.state().recent[0]);
+  assert.deepEqual([deckQty(), collQty()], [1, 0]);
+  // scanning straight into the collection isn't doubled
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(collQty(), 1);
+  // a recent entry saved before this setting existed (no alsoColl) still undoes from its deck only
+  a.state().settings.dest = d.id; a.state().settings.alsoCollection = false;
+  a.call('addScanned', a.state().cards['sol-ring']);
+  a.call('undoScan', a.state().recent[0]);
+  assert.deepEqual([deckQty(), collQty()], [1, 1]);
+});
+
+test('"also add to my collection" applies to Add in the card popup and to "Add all to…"', async () => {
+  const a = app({ route: (url) => (url.pathname === '/cards/sol-ring' ? ok(card()) : failure(404)) });
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.state().settings.alsoCollection = true;
+  await a.call('openCard', 'sol-ring');
+  a.element('#printSel').value = 'sol-ring'; a.element('#addQty').value = '3'; a.element('#addDest').value = d.id; a.element('#addBoard').value = 'main';
+  a.element('#addBtn').onclick();
+  assert.equal(d.cards[0].qty, 3);
+  assert.equal(a.state().collection[0].qty, 3, 'the same 3 copies went to the collection');
+  assert.match(a.element('#toast').innerHTML, /\+ Collection/);
+  // "Add all to…" a deck: two unsaved scans go to the deck and the collection
+  a.state().recent.push({ cardId: 'sol-ring', foil: false, t: 1, dest: 'none' }, { cardId: 'sol-ring', foil: true, t: 2, dest: 'none' });
+  a.element('#recentAddAllBtn').onclick();
+  a.element('#bulkDest').value = d.id;
+  a.element('#bulkGo').onclick();
+  assert.equal(d.cards.reduce((s, e) => s + e.qty, 0), 5);
+  assert.equal(a.state().collection.reduce((s, e) => s + e.qty, 0), 5);
+});
+
+test('review (Claude): with only a year read, a printing is picked only when it is the one paper printing that year', async () => {
+  // real photos: the tiny "347/350" was unreadable but "2002" was
+  const ess = card('lgn-ess', { name: 'Essence Sliver', oracle_id: 'ess-oracle', released_at: '2003-02-03' });
+  const forests = [card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' }),
+    card('jud-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' })];
+  const a = app({ route: (url) => {
+    const q = url.searchParams.get('q') || '';
+    if (q.includes('cn:')) return failure(404);
+    return ok({ data: q.includes('Essence') ? [ess] : forests });
+  } });
+  assert.equal((await a.call('printingByNumber', { name: 'Essence Sliver', oracle_id: 'ess-oracle' }, undefined, 2003)).id, 'lgn-ess');
+  assert.equal(await a.call('printingByNumber', { name: 'Forest', oracle_id: 'forest-oracle' }, undefined, 2002), null, 'two Forests in 2002: no guess');
+  assert.ok(!a.requests.some((r) => (r.url.searchParams.get('q') || '').includes('cn:undefined')));
+});
+
+test('review (Sonnet): printing picks stay safe: no number-only guesses, no modern years, no misread numbers', async () => {
+  const a = app({ route: (url) => {
+    const q = url.searchParams.get('q') || '';
+    if (url.pathname === '/cards/search' && q.includes('cn:123')) {
+      return ok({ data: [card('old-123', { name: 'Opt', oracle_id: 'opt-oracle', released_at: '1999-01-01' }), card('cmr-123', { name: 'Opt', oracle_id: 'opt-oracle', released_at: '2020-11-20' })] });
+    }
+    return failure(404);
+  } });
+  const opt = { name: 'Opt', oracle_id: 'opt-oracle' };
+  assert.equal(await a.call('printingByNumber', opt, '123', undefined), null, 'two printings share #123 and no year was read: no guess');
+  assert.equal(json(a.call('parseOldLine', '2002/350 Wizards')).num, undefined, 'a 4-digit "number" is a misread year');
+  // a modern card whose set code didn't read: its "© 2021" line must not trigger a year-only pick
+  const b = app({
+    ocr: ['Sol Ring', 'nothing useful', 'TM & © 2021 Wizards of the Coast 0263'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card()) : url.pathname === '/cards/search' ? ok({ data: [card('other-2021')] }) : failure(404)),
+  });
+  const r = await b.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(r.card.id, 'sol-ring', 'kept the name match');
+  assert.ok(!b.requests.some((x) => x.url.pathname === '/cards/search'), 'no printing search for a 2015+ year');
+});
+
+test('review (CodeRabbit): two printings with the same number and year are ambiguous, so no pick', async () => {
+  const a = app({ route: () => ok({ data: [
+    card('p1', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' }),
+    card('p2', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' }),
+  ] }) });
+  assert.equal(await a.call('printingByNumber', { name: 'Forest', oracle_id: 'forest-oracle' }, '347', 2002), null);
+});
+
+test('review (CodeRabbit): openFromEl opens the card a link points at (shared by tap and Enter/Space)', async () => {
+  const a = app({ route: (url) => (url.pathname === '/cards/sol-ring' ? ok(card()) : failure(404)) });
+  a.call('cache', card());
+  await a.call('openFromEl', { dataset: { open: 'sol-ring' } });
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Sol Ring<\/h2>/);
+});
+
+test('review (Sonnet): auto-scan confirms by card, so two frames picking different printings still add it', async () => {
+  // frame 1 picks printing A, frame 2 printing B of the same card (a noisy bottom-line read): added on frame 2
+  let n = 0;
+  const a = app({ mediaDevices: { getUserMedia: async () => ({ getVideoTracks: () => [] }) }, ocr: ['Sol Ring', 'Sol Ring'],
+    route: () => ok(card(++n === 1 ? 'print-a' : 'print-b')) });
+  Object.assign(a.state().settings, { exact: false, sound: false });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280, play: async () => {} });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  // make each frame's lookup miss the name cache, so the route returns a different printing per frame
+  a.eval('lookupCache.has = () => false');
+  await a.element('#autoBtn').onclick();
+  try { for (let f = 0; f < 2; f++) { if (f) a.advance(150); await new Promise((r) => setImmediate(r)); } }
+  finally { a.element('#autoBtn').onclick(); a.flush(); }
+  assert.equal(a.state().recent.length, 1, 'added on the second frame');
+  assert.equal(a.state().recent[0].cardId, 'print-b', 'the confirming frame’s printing');
+});
+
+test('review (Sonnet): "also add to my collection" skips the collection when the deck no longer exists', () => {
+  const a = app();
+  a.call('cache', card());
+  Object.assign(a.state().settings, { alsoCollection: true, dest: 'deleted-deck' });
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(a.state().collection.length, 0);
+});
+
+test('review (Claude): a network error in printingByNumber is not remembered, so the next scan retries', async () => {
+  let down = true;
+  const ons = card('ons-f', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' });
+  const a = app({ route: (url) => (url.pathname === '/cards/search' ? (down ? failure(503) : ok({ data: [ons] })) : failure(404)) });
+  const forest = { name: 'Forest', oracle_id: 'forest-oracle' };
+  assert.equal(await a.call('printingByNumber', forest, '347', 2002), null, 'network trouble: no printing this time');
+  down = false;
+  assert.equal((await a.call('printingByNumber', forest, '347', 2002)).id, 'ons-f', 'retried, not served a cached "none"');
+});
+
+test('review: no year read still finds a printing by number, a 404 keeps the name match, digital printings are skipped', async () => {
+  // no year: the search narrows by collector number only
+  const noYear = app({
+    ocr: ['Forest', '347/350', '347/350'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card('forest-any', { name: 'Forest', oracle_id: 'forest-oracle' }))
+      : url.pathname === '/cards/search' ? ok({ data: [card('mtga', { name: 'Forest', oracle_id: 'forest-oracle', digital: true }), card('ons', { name: 'Forest', oracle_id: 'forest-oracle' })] })
+        : failure(404)),
+  });
+  const r = await noYear.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(r.card.id, 'ons', 'the digital Arena printing is skipped');
+  assert.equal(noYear.requests.filter(({ url }) => url.pathname === '/cards/search').length, 1);
+  assert.equal(new URL(noYear.requests.find(({ url }) => url.pathname === '/cards/search').url).searchParams.get('q'), '!"Forest" cn:347', 'no year in the query');
+
+  // another oracle id in the results: not a printing of this card, so nothing switches
+  const wrongOracle = app({
+    ocr: ['Forest', '347/350', '347/350'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card('forest-any', { name: 'Forest', oracle_id: 'forest-oracle' }))
+      : url.pathname === '/cards/search' ? ok({ data: [card('other-forest', { name: 'Forest', oracle_id: 'other-oracle' })] })
+        : failure(404)),
+  });
+  const kept = await wrongOracle.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(kept.card.id, 'forest-any', 'a different oracle identity never switches the printing');
+
+  // a 404 (or network error) returns null and keeps the name match, never throws
+  const missing = app({
+    ocr: ['Forest', '347/350', '347/350'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card('forest-any', { name: 'Forest', oracle_id: 'forest-oracle' })) : failure(404)),
+  });
+  const kept404 = await missing.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(kept404.card.id, 'forest-any', 'a 404 keeps the name match');
+});
+
+test('review: exact mode off makes no old-strip OCR pass and no search', async () => {
+  let searched = 0;
+  const a = app({
+    ocr: ['Forest'],
+    route: (url) => {
+      if (url.pathname === '/cards/search') searched++;
+      return url.pathname === '/cards/named' ? ok(card('forest-any', { name: 'Forest', oracle_id: 'forest-oracle' })) : failure(404);
+    },
+  });
+  const result = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: false });
+  assert.equal(result.card.id, 'forest-any');
+  assert.equal(a.requests.length, 1, 'one name lookup only');
+  assert.equal(searched, 0, 'no /cards/search without exact mode');
+});
+
+test('review: a matched set code skips the old-strip pass entirely', async () => {
+  // a modern card whose set code matched: no extra OCR read, no old-printing search
+  let searches = 0;
+  const a = app({
+    ocr: ['Sol Ring', 'U 0263 C21 • EN'],
+    route: (url) => {
+      if (url.pathname === '/cards/search') searches++;
+      if (url.pathname === '/cards/named') return ok(card('sol-any', { name: 'Sol Ring', oracle_id: 'sol-ring-oracle' }));
+      if (url.pathname === '/cards/c21/263') return ok(card('matching-print'));
+      return failure(404);
+    },
+  });
+  const result = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(result.card.id, 'matching-print');
+  assert.equal(searches, 0, 'the matched set code needed no old-printing search');
+  assert.equal(a.requests.map(({ url }) => url.pathname).join(), '/cards/named,/cards/c21/263');
 });
 
 test('findCardEdges finds a card that sits off the guide, and nothing on a flat image', () => {
