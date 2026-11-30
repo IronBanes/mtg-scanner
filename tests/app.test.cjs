@@ -3451,7 +3451,7 @@ test('backupDue: a 20+ card import is a big change, due right away; a small one 
   a.call('recordBackup', NOW + DAY);
   await a.call('importList', '1 Opt\n2 Opt', 'collection', () => {});
   assert.equal(a.call('backupDue', NOW + 2 * DAY), false, 'a small import changed the data but is no big change');
-  a.eval('bigChange = true'); // only an import that added 20+ cards sets it
+  a.eval('bigImports++'); // only an import that added 20+ cards sets it
   assert.equal(a.call('backupDue', NOW + 2 * DAY), true);
 });
 
@@ -3614,4 +3614,20 @@ test('review (Sonnet): the banner isn\'t rebuilt when nothing it says changed', 
   a.state().settings.backupAt = NOW - 20 * DAY;
   a.call('renderBackupBanner', NOW);
   assert.ok(!b.innerHTML.includes('marker') && /20 days ago/.test(b.innerHTML), 'new text: rebuilt');
+});
+
+test('review (CodeRabbit): a big import made while the share sheet was open still reminds; a restore clears earlier ones', async () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 10);
+  a.call('recordBackup', NOW); // backed up
+  const r = { how: 'shared', sig: a.call('dataSig'), imports: a.eval('bigImports') }; // the file is built…
+  a.eval('bigImports++'); a.call('addTo', 'collection', 'sol-ring', false, 20); // …then a big import lands before the sheet closes
+  a.call('backupDone', r);
+  assert.equal(a.call('backupDue', a.eval('Date.now()') + 1000), true, 'the import isn\u2019t in that backup: remind right away');
+  // a restore makes the restored data the baseline: earlier big imports no longer count
+  a.element('#settingsBtn').onclick();
+  await a.element('#bkImport').onchange({ target: { files: [{ text: async () => JSON.stringify({ app: 'mtgscan', ...saved({ schema: 2, collection: [{ cardId: 'sol-ring', qty: 12, cond: 'NM', lang: 'en' }] }) }) }] } });
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  assert.equal(a.call('backupDue', a.eval('Date.now()') + 1000), false, 'one card after a restore waits the usual 14 days');
 });

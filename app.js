@@ -2410,7 +2410,7 @@ async function importList(text, dest, report) {
     }
   });
   // one import that added 20+ cards is a big change: the backup reminder can show right away, this session
-  if (done >= 20) bigChange = true;
+  if (done >= 20) bigImports++;
   renderAll();
   const note = namedOnly ? ` ${namedOnly} matched by name only — check their printings.` : '';
   report(`${label} ${done} cards.${failed.length ? ' Not found: ' + failed.join(', ') : ''}${note}`);
@@ -2447,7 +2447,9 @@ function dataSig() {
 function cardCount() {
   return [...state.collection, ...state.decks.flatMap((d) => d.cards)].reduce((n, e) => n + (Number(e.qty) || 0), 0);
 }
-let bigChange = false; // a 20+ card import this session: the reminder may show right away (not saved)
+// 20+ card imports this session (not saved), and how many of them the last backup's file includes: a big
+// import the latest backup doesn't hold lets the reminder show right away
+let bigImports = 0, bigImportsBackedUp = 0;
 /** True when a backup is worth offering: something to protect, changed since the last one, not
     snoozed, saving works — and never backed up, 14+ days since, or a big change since. */
 function backupDue(now = Date.now()) {
@@ -2458,7 +2460,7 @@ function backupDue(now = Date.now()) {
   const snooze = s.backupSnooze > now + 3 * 864e5 ? 0 : s.backupSnooze;
   const at = s.backupAt > now ? 0 : s.backupAt;
   if (saveBlocked || now < snooze) return false;
-  if (!(!at || now - at >= 14 * 864e5 || bigChange)) return false;
+  if (!(!at || now - at >= 14 * 864e5 || bigImports > bigImportsBackedUp)) return false;
   return cardCount() >= 10 && dataSig() !== s.backupSig;
 }
 /** How the banner and Settings word how long ago the last backup was. */
@@ -2476,15 +2478,15 @@ async function exportBackup() {
   exporting = true;
   try {
     // the fingerprint of exactly what goes into the file, taken now (not after the share sheet closes)
-    const sig = dataSig();
+    const sig = dataSig(), imports = bigImports; // what's in the file, as it's built
     const file = new File([JSON.stringify({ app: 'mtgscan', v: 1, at: new Date().toISOString(), ...persistable() })], `mtg-scanner-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return { how: 'shared', sig }; } catch (e) { if (e.name === 'AbortError') return null; }
+      try { await navigator.share({ files: [file] }); return { how: 'shared', sig, imports }; } catch (e) { if (e.name === 'AbortError') return null; }
     }
     // no share sheet: a download, which can't be confirmed — the toast asks to check Files
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    return { how: 'downloaded', sig };
+    return { how: 'downloaded', sig, imports };
   } finally { exporting = false; }
 }
 /** After an export: record it and say so (a download can't be confirmed, so it asks to check Files).
@@ -2492,17 +2494,18 @@ async function exportBackup() {
 function backupDone(r) {
   if (!r) return false;
   const how = r === true ? 'shared' : r.how; // (true: a test stub)
-  recordBackup(Date.now(), r.sig);
+  recordBackup(Date.now(), r.sig, r.imports);
   toast(how === 'downloaded' ? 'Backup downloaded — check your Files' : 'Backup saved');
   return true;
 }
 /** A backup went out just now: remember when and what it holds, clear the snooze and any big-change
     flag, save, refresh the Settings line, and hide the reminder. */
-function recordBackup(now = Date.now(), sig = dataSig()) {
+function recordBackup(now = Date.now(), sig = dataSig(), imports = bigImports) {
   state.settings.backupAt = now;
   state.settings.backupSig = sig || dataSig(); // what the file holds (taken when it was built)
   state.settings.backupSnooze = 0;
-  bigChange = false;
+  // only the big imports the file holds count as backed up (one made while the share sheet was open doesn't)
+  bigImportsBackedUp = Math.max(bigImportsBackedUp, imports ?? bigImports);
   save();
   const line = $('#lastBackup');
   if (line) line.textContent = lastBackupText(now);
@@ -2580,6 +2583,7 @@ function openSettings() {
       // you hold this backup's file, so it counts as your latest backup (its own backupAt/backupSig describe
       // the backup before it): no reminder right after a restore
       Object.assign(state.settings, { backupAt: Date.now(), backupSig: dataSig(), backupSnooze: 0 });
+      bigImportsBackedUp = bigImports; // imports before the restore are gone with the data they changed
       saveBlocked = null; save(); hideModal(); renderAll(); toast('Backup restored');
     } catch (err) { toast('Restore failed: ' + err.message); }
   };
