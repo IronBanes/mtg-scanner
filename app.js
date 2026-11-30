@@ -1388,13 +1388,112 @@ function changeStat(change) {
   const dir = change > 0 ? 'up' : 'down', sym = change > 0 ? '▲' : '▼';
   return `<span class="chg ${dir}">${sym} ${money(Math.abs(change))}</span>`;
 }
+// ---------------------------------------------------------------- collection filters (release 18)
+/** The Filters panel's choices, per session only — never saved, reset on reload. Changing the
+    collection (scan, add, remove, import, restore) re-renders through renderAll, which re-applies
+    them unchanged; filters only read, they never touch saved data. */
+const collFilters = { colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' };
+const COLL_COLORS = [['W', 'W'], ['U', 'U'], ['B', 'B'], ['R', 'R'], ['G', 'G'], ['C', 'Colorless'], ['M', 'Multi']];
+const COLL_TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land', 'Battle'];
+const COLL_RARITIES = [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['mythic', 'Mythic'], ['other', 'Other']];
+const COLL_FINISHES = [['', 'Any'], ['foil', 'Foil'], ['normal', 'Normal']];
+/** Sort ranks: the four rarities mythic → common, anything else (special, bonus) last; and the
+    WUBRG colors. */
+const RARITY_RANK = { mythic: 0, rare: 1, uncommon: 2, common: 3 };
+const rarityRank = (r) => RARITY_RANK[r] ?? 4;
+const COLOR_ORDER = ['W', 'U', 'B', 'R', 'G'];
+/** A card's color sort rank: its first (only) color in WUBRG order; multicolor after the five,
+    colorless last, an off-WUBRG color with the multicolors. */
+const colorRank = (card) => {
+  const colors = card?.colors || [];
+  if (!colors.length) return COLOR_ORDER.length + 1; // colorless after multicolor
+  if (colors.length > 1) return COLOR_ORDER.length;   // multicolor after the five
+  const i = COLOR_ORDER.indexOf(colors[0]);
+  return i === -1 ? COLOR_ORDER.length : i;
+};
+/** Does one collection entry pass every set filter? The color chips are any-of (C = colorless,
+    M = two or more colors); type checks the front face's type line; "other" rarity is everything
+    past the four; finish, set and the price range look at the entry itself (a foil entry prices
+    at its foil price). Blank or non-number price bounds are no limit. */
+function matchesCollFilters(entry, card, f = collFilters) {
+  if (!card) return false;
+  if (f.colors.length) {
+    const colors = card.colors || [];
+    const chip = (k) => (k === 'C' ? !colors.length : k === 'M' ? colors.length > 1 : colors.includes(k));
+    if (!f.colors.some(chip)) return false;
+  }
+  if (f.type && !String(card.type || '').split(' // ')[0].includes(f.type)) return false;
+  if (f.rarity) { // "other" = everything past the four (special, bonus)
+    const other = !(card.rarity in RARITY_RANK);
+    if (f.rarity === 'other' ? !other : card.rarity !== f.rarity) return false;
+  }
+  if (f.set && card.set !== f.set) return false;
+  if (f.finish && (f.finish === 'foil') !== !!entry.foil) return false;
+  const price = unitPrice(card, entry.foil);
+  const min = Number(String(f.min).trim()), max = Number(String(f.max).trim());
+  if (String(f.min).trim() !== '' && !Number.isNaN(min) && price < min) return false;
+  if (String(f.max).trim() !== '' && !Number.isNaN(max) && price > max) return false;
+  return true;
+}
+/** How many of the seven filters are set (the color chips count as one) — the Filters label. */
+function activeFilterCount(f = collFilters) {
+  return (f.colors.length ? 1 : 0) + ['type', 'rarity', 'set', 'finish', 'min', 'max']
+    .filter((k) => String(f[k]).trim() !== '').length;
+}
+/** The Filters button: the active count rides in the label, the panel state in aria-expanded. */
+function updateCollFiltersBtn() {
+  const btn = $('#collFiltersBtn'), n = activeFilterCount();
+  btn.textContent = n ? `Filters (${n})` : 'Filters';
+  btn.setAttribute?.('aria-expanded', btn.ariaExpanded = String(!$('#collFilters').classList.contains('hidden')));
+}
+/** Fill the Filters panel: color chips in one wrapping row, the selects two per line, the price
+    boxes side by side and Clear at the end. Rebuilt only when opened or cleared, so typing in a
+    price box never loses focus. */
+function renderCollFilters() {
+  const f = collFilters;
+  const sets = new Map(); // set code -> set name, every printing in the collection
+  state.collection.forEach((e) => { const c = state.cards[e.cardId]; if (c && !sets.has(c.set)) sets.set(c.set, c.set_name); });
+  if (f.set && !sets.has(f.set)) { // the chosen set can leave the collection: keep it listed until cleared
+    const any = Object.values(state.cards).find((c) => c.set === f.set);
+    sets.set(f.set, any ? any.set_name : f.set);
+  }
+  const sel = (on) => (on ? ' selected' : '');
+  $('#collFilters').innerHTML = `
+    <div class="chips">${COLL_COLORS.map(([k, label]) => `<button type="button" class="chip${f.colors.includes(k) ? ' on' : ''}" data-color="${k}" aria-pressed="${f.colors.includes(k) ? 'true' : 'false'}">${label}</button>`).join('')}</div>
+    <div class="form-grid">
+      <label class="field"><span>Type</span><select id="fType"><option value="">Any type</option>${COLL_TYPES.map((t) => `<option value="${t}"${sel(f.type === t)}>${t}</option>`).join('')}</select></label>
+      <label class="field"><span>Rarity</span><select id="fRarity"><option value="">Any rarity</option>${COLL_RARITIES.map(([k, label]) => `<option value="${k}"${sel(f.rarity === k)}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>Set</span><select id="fSet"><option value="">Any set</option>${[...sets.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(([code, name]) => `<option value="${esc(code)}"${sel(f.set === code)}>${esc(code.toUpperCase())} — ${esc(name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Finish</span><select id="fFinish">${COLL_FINISHES.map(([k, label]) => `<option value="${k}"${sel(f.finish === k)}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>Price</span><div class="row gap"><input type="number" class="grow" id="fMin" inputmode="decimal" placeholder="Min $" value="${esc(f.min)}"><input type="number" class="grow" id="fMax" inputmode="decimal" placeholder="Max $" value="${esc(f.max)}"></div></label>
+      <button type="button" class="btn small ghost" id="fClear">Clear filters</button>
+    </div>`;
+  $$('#collFilters [data-color]').forEach((b) => (b.onclick = () => { // toggle the chip in place, no rebuild
+    const k = b.dataset.color, pressed = !collFilters.colors.includes(k); // state decides, not the class
+    collFilters.colors = pressed ? [...collFilters.colors, k] : collFilters.colors.filter((x) => x !== k);
+    b.classList.toggle('on', pressed);
+    b.setAttribute?.('aria-pressed', b.ariaPressed = pressed ? 'true' : 'false');
+    renderCollection(); updateCollFiltersBtn();
+  }));
+  for (const [id, key] of [['#fType', 'type'], ['#fRarity', 'rarity'], ['#fSet', 'set'], ['#fFinish', 'finish']]) {
+    $(id).onchange = (e) => { collFilters[key] = e.target.value; renderCollection(); updateCollFiltersBtn(); };
+  }
+  $('#fMin').oninput = (e) => { collFilters.min = e.target.value; renderCollection(); updateCollFiltersBtn(); };
+  $('#fMax').oninput = (e) => { collFilters.max = e.target.value; renderCollection(); updateCollFiltersBtn(); };
+  $('#fClear').onclick = () => {
+    Object.assign(collFilters, { colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' });
+    renderCollFilters(); renderCollection(); updateCollFiltersBtn();
+  };
+}
 function renderCollection() {
   const tradeOnly = !!state.settings.tradeOnly;
-  $('#collStats').innerHTML = tradeOnly ? tradeStats(tradeTotals()) : collectionStats(collectionTotals());
+  $('#collStats').innerHTML = tradeOnly ? tradeStats(tradeTotals()) : collectionStats(collectionTotals()); // always the whole collection
   for (const id of ['#tradeCopy', '#tradeCsv']) $(id).classList.toggle('hidden', !tradeOnly); // trade sharing, only in trade view
   const f = norm($('#collFilter').value), sort = $('#collSort').value;
-  let list = state.collection.filter((e) => state.cards[e.cardId] && (!tradeOnly || e.trade > 0) && (!f || norm(state.cards[e.cardId].name + state.cards[e.cardId].type).includes(f)));
   const C = (e) => state.cards[e.cardId];
+  const inView = state.collection.filter((e) => C(e) && (!tradeOnly || e.trade > 0)); // before the text box and filters
+  const text = (e) => !f || norm(C(e).name + C(e).type + C(e).set_name + C(e).set).includes(f); // also finds the set name and code
+  let list = inView.filter((e) => text(e) && matchesCollFilters(e, C(e)));
   if (sort === 'name') list.sort((a, b) => C(a).name.localeCompare(C(b).name));
   else if (sort === 'price') list.sort((a, b) => unitPrice(C(b), b.foil) * b.qty - unitPrice(C(a), a.foil) * a.qty);
   else if (sort === 'change') {
@@ -1402,9 +1501,15 @@ function renderCollection() {
     list.sort((a, b) => cents(b) - cents(a) || C(a).name.localeCompare(C(b).name));
   }
   else if (sort === 'set') list.sort((a, b) => C(a).set_name.localeCompare(C(b).set_name) || C(a).cn.localeCompare(C(b).cn, undefined, { numeric: true }));
+  else if (sort === 'rarity') list.sort((a, b) => rarityRank(C(a).rarity) - rarityRank(C(b).rarity) || C(a).name.localeCompare(C(b).name));
+  else if (sort === 'color') list.sort((a, b) => colorRank(C(a)) - colorRank(C(b)) || C(a).name.localeCompare(C(b).name));
+  else if (sort === 'cmc') list.sort((a, b) => (C(a).cmc || 0) - (C(b).cmc || 0) || C(a).name.localeCompare(C(b).name));
+  else if (sort === 'qty') list.sort((a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0) || C(a).name.localeCompare(C(b).name));
   else list.sort((a, b) => (b.added || 0) - (a.added || 0));
   const ctx = sharedContext(); // once per render, not per row
-  $('#collList').innerHTML = list.length ? list.map((e) => {
+  const shown = list.reduce((s, e) => s + unitPrice(C(e), e.foil) * e.qty, 0); // the value of the shown copies
+  $('#collList').innerHTML = (f || activeFilterCount() ? `<p class="muted" id="collShown">Showing ${list.length} of ${inView.length} · ${money(shown)}</p>` : '')
+    + (list.length ? list.map((e) => {
     const c = state.cards[e.cardId];
     const uses = c ? deckUses(c.oracle_id, ctx) : [];
     // the shared badge goes after the trade badge, on the same name line; its title lists the decks
@@ -1414,7 +1519,7 @@ function renderCollection() {
     return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" `);
   }).join('')
     : `<li class="empty">${tradeOnly && !state.collection.some((e) => e.trade > 0) ? 'Nothing marked for trade yet. Open a card you own and set how many to trade.'
-      : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`;
+      : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`);
 }
 // ---------------------------------------------------------------- decks
 let openDeckId = null;
@@ -2110,6 +2215,12 @@ function init() {
 
   $('#collFilter').oninput = renderCollection;
   $('#collSort').onchange = renderCollection;
+  $('#collFiltersBtn').onclick = () => { // the panel fills only when opened, so typing in it keeps focus
+    const open = $('#collFilters').classList.contains('hidden');
+    $('#collFilters').classList.toggle('hidden', !open);
+    if (open) renderCollFilters();
+    updateCollFiltersBtn();
+  };
   $('#collRefreshBtn').onclick = () => doRefresh(state.collection.map((e) => e.cardId));
   $('#collCsvBtn').onclick = () => openExport('Collection', state.collection);
   $('#collImportBtn').onclick = () => importDialog('collection');

@@ -1957,6 +1957,245 @@ test('tradeText and the trade CSV put one line per trade entry, Count = trade', 
   assert.equal(plainRow, '3,Arcane Signet,Commander 2021,C21,263,,,uncommon,Artifact,2.25,6.75,signet');
 });
 
+// ---------------------------------------------------------------- collection filters and sorts (release 18)
+test('matchesCollFilters: each filter on its own, blank and non-number price bounds', () => {
+  const a = app();
+  const F = (o = {}) => ({ colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '', ...o });
+  const entry = (foil = false) => ({ cardId: 'any', foil, qty: 1 });
+  const base = {
+    name: 'Cinder', type: 'Creature — Elemental', rarity: 'rare', set: 'znr', set_name: 'Zendikar Rising',
+    colors: ['R'], cmc: 3, prices: { usd: '2.50', usd_foil: '5.00' },
+  };
+  const m = (card2 = {}, f = {}, e) => a.call('matchesCollFilters', e ?? entry(), { ...base, ...card2 }, F(f));
+  assert.equal(m(), true, 'nothing set: everything matches');
+  // colors: any-of, C = colorless, M = two or more colors
+  assert.equal(m({}, { colors: ['R'] }), true);
+  assert.equal(m({}, { colors: ['W'] }), false);
+  assert.equal(m({}, { colors: ['W', 'U', 'R'] }), true, 'any selected chip is enough');
+  assert.equal(m({ colors: [] }, { colors: ['C'] }), true);
+  assert.equal(m({}, { colors: ['C'] }), false, 'a colored card is not colorless');
+  assert.equal(m({ colors: ['W', 'B'] }, { colors: ['M'] }), true);
+  assert.equal(m({ colors: ['W'] }, { colors: ['M'] }), false, 'one color is not multi');
+  // type: the front face of an "A // B" card
+  assert.equal(m({}, { type: 'Creature' }), true);
+  assert.equal(m({}, { type: 'Instant' }), false);
+  assert.equal(m({ type: 'Instant // Sorcery' }, { type: 'Instant' }), true, 'the front face matches');
+  assert.equal(m({ type: 'Creature // Instant' }, { type: 'Instant' }), false, 'the back face does not');
+  // rarity: other = everything past the four (special, bonus)
+  assert.equal(m({}, { rarity: 'rare' }), true);
+  assert.equal(m({}, { rarity: 'common' }), false);
+  assert.equal(m({ rarity: 'special' }, { rarity: 'other' }), true);
+  assert.equal(m({ rarity: 'bonus' }, { rarity: 'other' }), true);
+  assert.equal(m({ rarity: 'special' }, { rarity: 'rare' }), false);
+  // set
+  assert.equal(m({}, { set: 'znr' }), true);
+  assert.equal(m({}, { set: 'c21' }), false);
+  // finish: which entry copies are
+  assert.equal(m({}, { finish: 'normal' }), true);
+  assert.equal(m({}, { finish: 'normal' }, entry(true)), false);
+  assert.equal(m({}, { finish: 'foil' }, entry(true)), true);
+  assert.equal(m({}, { finish: 'foil' }, entry(false)), false);
+  // min/max: the entry's unit price, a foil entry at its foil price
+  assert.equal(m({}, { min: '3' }, entry(true)), true);
+  assert.equal(m({}, { min: '3' }), false, 'the normal copy is $2.50');
+  assert.equal(m({}, { max: '3' }), true);
+  assert.equal(m({}, { max: '3' }, entry(true)), false, 'the foil copy is $5.00');
+  assert.equal(m({}, { min: '', max: '' }, entry(true)), true, 'blank bounds are no limit');
+  assert.equal(m({}, { min: 'cheap' }, entry(true)), true, 'a non-number bound is ignored');
+  // combined: every set filter must pass
+  assert.equal(m({}, { colors: ['R'], type: 'Creature', rarity: 'rare', set: 'znr', finish: '', min: '1', max: '10' }), true);
+  assert.equal(m({}, { colors: ['R'], type: 'Creature', rarity: 'rare', set: 'znr', finish: 'foil' }), false, 'the entry is not foil');
+  assert.equal(m({ colors: ['G'] }, { colors: ['R'], type: 'Creature' }), false);
+});
+
+test('activeFilterCount: the seven filters, the color chips counted once', () => {
+  const a = app();
+  const F = (o = {}) => ({ colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '', ...o });
+  assert.equal(a.call('activeFilterCount', F()), 0);
+  assert.equal(a.call('activeFilterCount', F({ colors: ['W', 'R'] })), 1, 'any number of chips is one filter');
+  assert.equal(a.call('activeFilterCount', F({ min: '1', max: '9' })), 2);
+  assert.equal(a.call('activeFilterCount', F({ colors: ['C'], type: 'Land' })), 2);
+  assert.equal(a.call('activeFilterCount', F({ type: 'Creature', rarity: 'rare', set: 'znr', finish: 'foil', min: '1', max: '9' })), 6);
+  assert.equal(a.call('activeFilterCount', F({ min: ' ' })), 0, 'only real values count');
+  // the live panel state
+  assert.equal(a.call('activeFilterCount'), 0);
+  a.eval('collFilters.colors = ["U"]; collFilters.rarity = "mythic"');
+  assert.equal(a.call('activeFilterCount'), 2);
+  a.eval('collFilters.colors = []; collFilters.rarity = ""');
+  assert.equal(a.call('activeFilterCount'), 0);
+});
+
+test('renderCollection: filters pick the rows, a summary counts them, the text box finds sets', () => {
+  const a = app();
+  a.call('cache', card()); // Sol Ring: uncommon Artifact, c21 / Commander 2021, colorless, $2.50 / $5.00
+  a.call('cache', card('elf', { name: 'Llanowar Elves', oracle_id: 'elf-oracle', type_line: 'Creature — Elf Druid', color_identity: ['G'], cmc: 1, set: 'ust', set_name: 'Unstable', prices: { usd: '0.50', usd_foil: '1.00' } }));
+  a.call('addTo', 'collection', 'sol-ring', false, 2);
+  a.call('addTo', 'collection', 'elf', false, 4);
+  const ids = () => [...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+  a.call('renderCollection');
+  assert.deepEqual(ids(), ['elf', 'sol-ring']); // recent: added last first
+  assert.ok(!a.element('#collList').innerHTML.includes('id="collShown"'), 'no summary when nothing filters');
+  assert.match(a.element('#collStats').innerHTML, /<b>\$7\.00<\/b><span>Total value/, 'the stats header stays the whole collection');
+  // a type filter on the front face
+  a.eval('collFilters.type = "Creature"');
+  a.call('renderCollection');
+  assert.deepEqual(ids(), ['elf']);
+  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 1 of 2 · \$2\.00<\/p>/, 'entries, then the value of the shown copies');
+  assert.match(a.element('#collStats').innerHTML, /<b>\$7\.00<\/b><span>Total value/, 'stats still the whole collection while filtered');
+  // the text box also matches the set code and the set name
+  a.eval('collFilters.type = ""');
+  a.element('#collFilter').value = 'ust';
+  a.call('renderCollection');
+  assert.deepEqual(ids(), ['elf'], 'the set code matches');
+  a.element('#collFilter').value = 'commander';
+  a.call('renderCollection');
+  assert.deepEqual(ids(), ['sol-ring'], 'the set name matches');
+  // nothing matches: the empty row, with the summary
+  a.element('#collFilter').value = 'zzz';
+  a.call('renderCollection');
+  assert.match(a.element('#collList').innerHTML, /Nothing matches\./);
+  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 0 of 2 · \$0\.00<\/p>/);
+  a.element('#collFilter').value = '';
+  a.call('renderCollection');
+  assert.ok(!a.element('#collList').innerHTML.includes('id="collShown"'), 'hidden again once nothing filters');
+  // a re-render of everything (scan, add, remove, import, restore) keeps the current filters
+  a.eval('collFilters.colors = ["C"]');
+  a.call('renderAll');
+  assert.deepEqual(ids(), ['sol-ring']);
+  a.eval('collFilters.colors = []');
+  // filters are session state: nothing about them is saved
+  a.eval('collFilters.colors = ["C"]; collFilters.min = "1"');
+  a.call('renderCollection');
+  a.flush();
+  const data = JSON.parse(a.stored.get(storageKey));
+  assert.equal(data.schema, 1);
+  assert.ok(!('filters' in data) && !('filters' in data.settings), 'no filter keys are saved');
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false });
+  a.eval('collFilters.colors = []; collFilters.min = ""');
+});
+
+test('the Filters panel: open it, chips toggle aria-pressed, Clear resets, the button counts', () => {
+  const all = {}; // the harness's $$ reads here: fake chips for the panel
+  const a = app({ all });
+  a.call('cache', card());
+  a.call('cache', card('elf', { name: 'Llanowar Elves', oracle_id: 'elf-oracle', type_line: 'Creature — Elf Druid', color_identity: ['G'], cmc: 1, prices: { usd: '0.50', usd_foil: '1.00' } }));
+  a.call('addTo', 'collection', 'sol-ring', false, 2); // $2.50 each
+  a.call('addTo', 'collection', 'sol-ring', true, 1);  // $5.00 each
+  a.call('addTo', 'collection', 'elf', false, 4);      // $0.50 each
+  const btn = a.element('#collFiltersBtn'), panel = a.element('#collFilters');
+  const aria = {}; // setAttribute recorder: the button's aria-expanded
+  btn.setAttribute = (name, v) => { aria[name] = v; };
+  const chips = {};
+  for (const k of ['W', 'U', 'B', 'R', 'G', 'C', 'M']) {
+    const el = a.element('#chip-' + k);
+    el.dataset = { color: k };
+    el.setAttribute = (name, v) => { if (name === 'aria-pressed') el.pressed = v; };
+    chips[k] = el;
+  }
+  all['#collFilters [data-color]'] = ['W', 'U', 'B', 'R', 'G', 'C', 'M'].map((k) => chips[k]);
+  const ids = () => [...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+  const foils = () => (a.element('#collList').innerHTML.match(/data-foil="1"/g) || []).length;
+
+  panel.classList.add('hidden'); // like the real #collFilters in index.html
+  assert.ok(panel.classList.contains('hidden'), 'the panel starts closed');
+  btn.onclick(); // open + build
+  assert.ok(!panel.classList.contains('hidden'));
+  assert.equal(aria['aria-expanded'], 'true');
+  assert.equal(btn.textContent, 'Filters');
+  assert.equal((panel.innerHTML.match(/data-color=/g) || []).length, 7, 'seven color chips');
+  for (const id of ['#fType', '#fRarity', '#fSet', '#fFinish', '#fMin', '#fMax', '#fClear']) assert.ok(panel.innerHTML.includes(`id="${id.slice(1)}"`), id);
+  assert.ok(panel.innerHTML.includes('value="c21"'), 'the collection\'s sets are listed');
+  assert.ok(panel.innerHTML.includes('placeholder="Min $"') && panel.innerHTML.includes('placeholder="Max $"'));
+
+  chips.M.onclick(); // multi: nothing owned is multicolor
+  assert.equal(chips.M.pressed, 'true');
+  assert.ok(chips.M.classList.contains('on'));
+  assert.deepEqual(json(a.eval('collFilters.colors')), ['M']);
+  assert.deepEqual(ids(), []);
+  assert.match(a.element('#collList').innerHTML, /Nothing matches\./);
+  assert.equal(btn.textContent, 'Filters (1)');
+  chips.M.onclick(); // off again
+  assert.equal(chips.M.pressed, 'false');
+  assert.equal(btn.textContent, 'Filters');
+  assert.deepEqual(ids(), ['elf', 'sol-ring', 'sol-ring']);
+
+  chips.C.onclick(); // colorless: both Sol Ring entries
+  assert.deepEqual(ids(), ['sol-ring', 'sol-ring']);
+  assert.match(a.element('#collList').innerHTML, /<p class="muted" id="collShown">Showing 2 of 3 · \$10\.00<\/p>/, '2× $2.50 + 1× $5.00');
+  a.element('#fRarity').onchange({ target: { value: 'uncommon' } });
+  assert.equal(btn.textContent, 'Filters (2)');
+  a.element('#fFinish').onchange({ target: { value: 'foil' } }); // the foil copy only
+  assert.deepEqual(ids(), ['sol-ring']);
+  assert.equal(foils(), 1);
+  assert.equal(btn.textContent, 'Filters (3)');
+  a.element('#fMin').oninput({ target: { value: '4' } }); // $5.00 foil in range
+  assert.deepEqual(ids(), ['sol-ring']);
+  assert.equal(btn.textContent, 'Filters (4)');
+  a.element('#fMax').oninput({ target: { value: '3' } }); // empty range: $5.00 drops out
+  assert.deepEqual(ids(), []);
+  assert.match(a.element('#collList').innerHTML, /Nothing matches\./);
+  a.element('#fMin').oninput({ target: { value: '1' } });
+  assert.deepEqual(ids(), [], 'still nothing: the colorless Sol Rings are not foil, the elf is not colorless');
+  assert.equal(btn.textContent, 'Filters (5)');
+
+  a.element('#fClear').onclick();
+  assert.equal(a.eval('JSON.stringify(collFilters)'), JSON.stringify({ colors: [], type: '', rarity: '', set: '', finish: '', min: '', max: '' }));
+  assert.equal(btn.textContent, 'Filters');
+  assert.deepEqual(ids(), ['elf', 'sol-ring', 'sol-ring']);
+  assert.equal(foils(), 1, 'both finishes are back');
+
+  btn.onclick(); // close
+  assert.ok(panel.classList.contains('hidden'));
+  assert.equal(aria['aria-expanded'], 'false');
+});
+
+test('the Set select lists every set in the collection, and keeps a chosen set that left it', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  a.call('renderCollFilters');
+  assert.ok(a.element('#collFilters').innerHTML.includes('value="c21"'), 'the collection\'s set is an option');
+  // choose a set, then the entry leaves the collection: the option stays until cleared
+  a.eval('collFilters.set = "znr"');
+  a.call('renderCollFilters');
+  const html = a.element('#collFilters').innerHTML;
+  assert.ok(html.includes('value="znr" selected'), 'the chosen set is still listed and selected');
+  a.call('renderCollection');
+  assert.match(a.element('#collList').innerHTML, /Nothing matches\./, 'the gone set filters everything out, no silent change');
+  a.element('#fClear').onclick();
+  assert.equal(a.eval('collFilters.set'), '');
+  assert.ok(!a.element('#collFilters').innerHTML.includes('value="znr"'), 'clearing drops the gone set');
+  a.call('renderCollection');
+  assert.match(a.element('#collList').innerHTML, /data-id="sol-ring"/);
+});
+
+test('the new sorts: rarity, color, mana value and quantity', () => {
+  const a = app();
+  const add = (id2, name, o = {}) => {
+    a.call('cache', card(id2, { name, oracle_id: id2 + '-oracle', prices: { usd: '1.00', usd_foil: '2.00' }, ...o }));
+    a.call('addTo', 'collection', id2, false, o.qty ?? 1);
+  };
+  add('mythic', 'Angry', { rarity: 'mythic', color_identity: ['R'], cmc: 3 });
+  add('rare', 'Boss', { rarity: 'rare', color_identity: ['W'], cmc: 2, qty: 2 });
+  add('unc', 'Creature X', { rarity: 'uncommon', color_identity: ['U'], cmc: 1, qty: 3 });
+  add('common', 'Ape', { rarity: 'common', color_identity: ['G'], cmc: 4, qty: 4 });
+  add('special', 'Old', { rarity: 'special', color_identity: [], cmc: 7, qty: 2 });
+  add('multi', 'Zebra', { rarity: 'common', color_identity: ['W', 'B'], cmc: 5 });
+  const order = () => [...a.element('#collList').innerHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+  a.element('#collSort').value = 'rarity';
+  a.call('renderCollection');
+  assert.deepEqual(order(), ['mythic', 'rare', 'unc', 'common', 'multi', 'special'], 'mythic → rare → uncommon → common (ties by name) → other');
+  a.element('#collSort').value = 'color';
+  a.call('renderCollection');
+  assert.deepEqual(order(), ['rare', 'unc', 'mythic', 'common', 'multi', 'special'], 'W U B R G, then multicolor, then colorless');
+  a.element('#collSort').value = 'cmc';
+  a.call('renderCollection');
+  assert.deepEqual(order(), ['unc', 'rare', 'mythic', 'common', 'multi', 'special'], 'mana value low to high, ties by name');
+  a.element('#collSort').value = 'qty';
+  a.call('renderCollection');
+  assert.deepEqual(order(), ['common', 'unc', 'rare', 'special', 'mythic', 'multi'], 'most copies first, ties by name');
+});
+
 test('#tradeCopy copies the trade list as text', async () => {
   const a = app();
   a.call('cache', card());
