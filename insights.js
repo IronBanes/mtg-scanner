@@ -344,7 +344,7 @@ function statsHtml(d) {
   const nameId = new Map();
   for (const e of d.cards) { const c = state.cards[e.cardId]; if (c && !nameId.has(c.name)) nameId.set(c.name, c.id); }
   const cardLink = (name) => nameId.has(name)
-    ? `<span class="card-link" data-open="${esc(nameId.get(name))}">${esc(name)}</span>` : esc(name);
+    ? `<span class="card-link" role="button" tabindex="0" data-open="${esc(nameId.get(name))}">${esc(name)}</span>` : esc(name);
   const max = Math.max(1, ...a.curve);
   const curve = a.curve.map((n, i) => `<div class="bar"><span class="bn">${n || ''}</span><i style="height:${(n / max) * 100}%"></i><span class="bl">${i === 7 ? '7+' : i}</span></div>`).join('');
   const types = Object.entries(a.types).sort((x, y) => TYPE_ORDER.indexOf(x[0]) - TYPE_ORDER.indexOf(y[0]))

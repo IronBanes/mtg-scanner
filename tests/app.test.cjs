@@ -478,6 +478,21 @@ test('review (Sonnet): printing picks stay safe: no number-only guesses, no mode
   assert.ok(!b.requests.some((x) => x.url.pathname === '/cards/search'), 'no printing search for a 2015+ year');
 });
 
+test('review (CodeRabbit): two printings with the same number and year are ambiguous, so no pick', async () => {
+  const a = app({ route: () => ok({ data: [
+    card('p1', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' }),
+    card('p2', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-10-07' }),
+  ] }) });
+  assert.equal(await a.call('printingByNumber', { name: 'Forest', oracle_id: 'forest-oracle' }, '347', 2002), null);
+});
+
+test('review (CodeRabbit): openFromEl opens the card a link points at (shared by tap and Enter/Space)', async () => {
+  const a = app({ route: (url) => (url.pathname === '/cards/sol-ring' ? ok(card()) : failure(404)) });
+  a.call('cache', card());
+  await a.call('openFromEl', { dataset: { open: 'sol-ring' } });
+  assert.match(a.element('#modalBody').innerHTML, /<h2>Sol Ring<\/h2>/);
+});
+
 test('review (Sonnet): auto-scan confirms by card, so two frames picking different printings still add it', async () => {
   // frame 1 picks printing A, frame 2 printing B of the same card (a noisy bottom-line read): added on frame 2
   let n = 0;

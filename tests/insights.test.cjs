@@ -681,8 +681,8 @@ test('the Stats tab renders themes, the empty state and the untagged warning', (
   assert.match(html, /<b>Tokens<\/b> <span class="muted">· 2 enablers · 1 payoff<\/span>/);
   assert.match(html, /<div class="ok">Good balance\.<\/div>/);
   // release 13: the enabler and payoff names are tappable links to the deck's cards
-  assert.match(html, /Enablers:<\/div><div><span class="card-link" data-open="toker">toker<\/span> · <span class="card-link" data-open="twin">twin<\/span><\/div>/);
-  assert.match(html, /Payoffs:<\/div><div><span class="card-link" data-open="adorer">adorer<\/span><\/div>/);
+  assert.match(html, /Enablers:<\/div><div><span class="card-link" role="button" tabindex="0" data-open="toker">toker<\/span> · <span class="card-link" role="button" tabindex="0" data-open="twin">twin<\/span><\/div>/);
+  assert.match(html, /Payoffs:<\/div><div><span class="card-link" role="button" tabindex="0" data-open="adorer">adorer<\/span><\/div>/);
   assert.ok(!html.includes('been analysed'), 'no untagged warning when every card has tags');
 
   // no themes at all: the empty state
@@ -779,12 +779,12 @@ test('Stats: Synergies and Keywords card names are tappable links to the deck\'s
   const html = open(a, d, 'stats');
 
   // Synergies panel: enablers and payoffs carry data-open
-  assert.match(html, /Enablers:<\/div><div><span class="card-link" data-open="toker">Toker<\/span> · <span class="card-link" data-open="twin">Twin<\/span><\/div>/);
-  assert.match(html, /Payoffs:<\/div><div><span class="card-link" data-open="adorer">Adorer<\/span><\/div>/);
+  assert.match(html, /Enablers:<\/div><div><span class="card-link" role="button" tabindex="0" data-open="toker">Toker<\/span> · <span class="card-link" role="button" tabindex="0" data-open="twin">Twin<\/span><\/div>/);
+  assert.match(html, /Payoffs:<\/div><div><span class="card-link" role="button" tabindex="0" data-open="adorer">Adorer<\/span><\/div>/);
 
   // Keywords panel: the names under each keyword carry data-open too (Flying is described: no wiki link)
   assert.match(html, /<b>Flying<\/b> <span class="muted">· 1 card<\/span>/);
-  assert.match(html, /<div class="kw-cards"><span class="card-link" data-open="flyer">Flyer<\/span><\/div>/);
+  assert.match(html, /<div class="kw-cards"><span class="card-link" role="button" tabindex="0" data-open="flyer">Flyer<\/span><\/div>/);
   assert.ok(!html.includes('kw-link'), 'a described keyword needs no wiki link');
 
   // data-open ids are exactly the deck's card ids, and every linked name is in the deck

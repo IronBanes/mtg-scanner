@@ -558,7 +558,9 @@ async function printingByNumber(card, num, year) {
     // unreadable): only when exactly one paper printing came out that year, never a guess between several
     // with a number: that year's printing, else the only one with that number (a number alone can match modern
     // reprints too, so never pick between several); with only a year: only when exactly one came out that year
-    printing = num ? (inYear[0] || (rows.length === 1 ? rows[0] : null)) : (inYear.length === 1 ? inYear[0] : null);
+    // two printings sharing the number and the year are as ambiguous as none: no pick either way
+    const one = (list) => (list.length === 1 ? list[0] : null);
+    printing = num ? (inYear.length ? one(inYear) : one(rows)) : one(inYear);
   } catch (e) {
     if (e.status !== 404) return null; // a network hiccup: keep the name match now, but don't remember "none"
   }
@@ -1600,7 +1602,19 @@ document.addEventListener('click', (e) => {
     renderAll(); return;
   }
   const o = e.target.closest('[data-open]');
-  if (o) openCard(o.dataset.open, { defaultDest: state.settings.searchDest || (openDeckId && $('#view-decks').classList.contains('active') ? openDeckId : undefined) });
+  if (o) openFromEl(o);
+});
+/** Open the card an element points at (data-open), adding to the open deck by default when in the Decks view. */
+function openFromEl(o) {
+  return openCard(o.dataset.open, { defaultDest: state.settings.searchDest || (openDeckId && $('#view-decks').classList.contains('active') ? openDeckId : undefined) });
+}
+// keyboard: Enter or Space on a focusable card link (role="button", e.g. Stats card names) opens it like a tap
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const o = e.target.closest?.('[data-open][role="button"]');
+  if (!o) return;
+  e.preventDefault(); // Space would otherwise scroll the page
+  openFromEl(o);
 });
 
 /** Sticky "a new release is waiting" notice: Reload swaps to it, or reloads directly if another tab already did. */
