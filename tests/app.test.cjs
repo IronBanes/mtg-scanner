@@ -3068,3 +3068,8 @@ test('review (Sonnet): merging two copies keeps the earlier "added" date', () =>
   a.call('setCopyKind', lp, 'NM', 'en');
   assert.deepEqual(json(a.state().collection.map((e) => [e.cond, e.qty, e.added])), [['NM', 2, 100]]);
 });
+
+test('review (CodeRabbit): ManaBox light_played ranks below good, so it reads as HP; Lightly Played stays LP', () => {
+  const a = app();
+  assert.deepEqual(['light_played', 'Light Played', 'Lightly Played', 'good'].map((c) => a.call('condFromText', c)), ['HP', 'HP', 'LP', 'MP']);
+});

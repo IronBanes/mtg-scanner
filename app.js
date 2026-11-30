@@ -1896,9 +1896,10 @@ const MANABOX_COND = { NM: 'near_mint', LP: 'excellent', MP: 'good', HP: 'played
 function condFromText(v) {
   const t = String(v || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
   if (/^(nm|m|mt|mint|near mint)$/.test(t)) return 'NM';
-  if (/^(lp|sp|ex|excellent|lightly played|light played|slightly played)$/.test(t)) return 'LP';
+  if (/^(lp|sp|ex|excellent|lightly played|slightly played)$/.test(t)) return 'LP';
   if (/^(mp|gd|good|moderately played)$/.test(t)) return 'MP';
-  if (/^(hp|pl|played|heavily played)$/.test(t)) return 'HP';
+  // ManaBox's "light_played" (Cardmarket's LP) ranks below "good": heavily played on the TCG scale
+  if (/^(hp|pl|played|heavily played|light played)$/.test(t)) return 'HP';
   if (/^(d|dmg|po|poor|damaged)$/.test(t)) return 'DMG';
   return '';
 }
