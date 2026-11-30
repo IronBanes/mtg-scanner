@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header class="topbar">
@@ -96,8 +96,14 @@
           <option value="price">Price</option>
           <option value="change">Price change</option>
           <option value="set">Set</option>
+          <option value="rarity">Rarity</option>
+          <option value="color">Color</option>
+          <option value="cmc">Mana value</option>
+          <option value="qty">Quantity</option>
         </select>
+        <button class="btn small ghost" id="collFiltersBtn" aria-expanded="false">Filters</button>
       </div>
+      <div id="collFilters" class="filters hidden"></div>
       <label class="toggle"><input type="checkbox" id="tradeOnly"> For trade only</label>
       <div class="row gap wrap">
         <button class="btn small ghost" id="collRefreshBtn">Refresh prices</button>
@@ -106,6 +112,7 @@
         <button class="btn small ghost hidden" id="tradeCopy">Copy trade list</button>
         <button class="btn small ghost hidden" id="tradeCsv">Export trade CSV</button>
       </div>
+      <p class="muted hidden" id="collShown"></p>
       <ul class="cards" id="collList"></ul>
     </section>
 
@@ -140,7 +147,7 @@
 
   <!-- integrity covers this file only; Tesseract fetches its worker, core and language data at runtime -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous" defer></script>
-  <script src="app.js?v=17" defer></script>
-  <script src="insights.js?v=17" defer></script>
+  <script src="app.js?v=18" defer></script>
+  <script src="insights.js?v=18" defer></script>
 </body>
 </html>
