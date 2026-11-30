@@ -1042,8 +1042,9 @@ function reviewRowHtml({ entry, i }) {
   const c = state.cards[entry.cardId], foil = !!entry.foil;
   const finishes = c.finishes || [];
   const canToggle = finishes.includes('foil') && finishes.includes('nonfoil');
-  const dest = entry.dest && entry.dest !== 'none'
-    ? ` → ${esc(destLabel(entry.dest))}${entry.alsoColl ? ' + Collection' : ''}` : ' · not saved';
+  const gone = entry.dest && entry.dest !== 'none' && entry.dest !== 'collection' && !state.decks.some((d) => d.id === entry.dest);
+  const dest = gone ? ' · its deck was deleted'
+    : entry.dest && entry.dest !== 'none' ? ` → ${esc(destLabel(entry.dest))}${entry.alsoColl ? ' + Collection' : ''}` : ' · not saved';
   return `<li class="rev">
     <img src="${esc(c.thumb)}" alt="" loading="lazy" data-open="${esc(c.id)}">
     <div class="meta" data-open="${esc(c.id)}">
@@ -1088,9 +1089,11 @@ async function openReviewPrinting(entry) {
     copy, so only the recent entry moved. */
 function scanChangeToast(r, entry, what) {
   if (r === 'same') return;
+  const deck = entry.dest !== 'collection' && entry.dest !== 'none' && state.decks.find((d) => d.id === entry.dest);
+  const where = entry.dest === 'none' ? 'recent scans' : entry.dest === 'collection' || deck ? destLabel(entry.dest) : null;
   toast(r === 'moved'
-    ? `${what} in ${destLabel(entry.dest)}${entry.alsoColl ? ' + Collection' : ''}`
-    : `Changed in recent scans only — it wasn’t in ${destLabel(entry.dest)} any more`);
+    ? `${what} in ${where}${entry.alsoColl ? ' + Collection' : ''}`
+    : where ? `Changed in recent scans only — it wasn’t in ${where} any more` : 'Changed in recent scans only — its deck was deleted');
 }
 
 // ---------------------------------------------------------------- search

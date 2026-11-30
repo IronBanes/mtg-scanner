@@ -478,6 +478,18 @@ test('review (Sonnet): printing picks stay safe: no number-only guesses, no mode
   assert.ok(!b.requests.some((x) => x.url.pathname === '/cards/search'), 'no printing search for a 2015+ year');
 });
 
+test('review (Claude): a scan whose deck was deleted says so in the review list and the toast', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('foil-ok', { finishes: ['nonfoil', 'foil'] }));
+  a.state().recent.push({ cardId: 'foil-ok', foil: false, t: 1, dest: 'gone-deck' });
+  a.call('openScanReview');
+  assert.match(a.element('#modalBody').innerHTML, /its deck was deleted/);
+  assert.ok(!a.element('#modalBody').innerHTML.includes('Recent scans only'));
+  a.call('scanChangeToast', 'recent-only', a.state().recent[0], 'Now foil');
+  assert.match(a.element('#toast').innerHTML, /its deck was deleted/);
+});
+
 test('review (CodeRabbit): two printings with the same number and year are ambiguous, so no pick', async () => {
   const a = app({ route: () => ok({ data: [
     card('p1', { name: 'Forest', oracle_id: 'forest-oracle', released_at: '2002-05-27' }),
