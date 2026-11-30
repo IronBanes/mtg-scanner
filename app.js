@@ -75,7 +75,7 @@ const defaultState = () => ({
   cards: {},          // scryfall id -> slim card data (cache)
   collection: [],     // {cardId, foil, qty, added, trade?} — trade: copies of this entry for trade (0..qty, key absent when 0)
   decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
-  recent: [],         // {cardId, foil, t}
+  recent: [],         // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?} — optional flags, absent = false
   settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false },
 });
 let state = defaultState();
