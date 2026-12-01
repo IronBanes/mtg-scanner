@@ -105,7 +105,7 @@ textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-
 .camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .guide {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  height: 92%; aspect-ratio: 63 / 88; max-width: 94%;
+  height: var(--guide-h, 92%); aspect-ratio: 63 / 88; max-width: 94%; /* --guide-h: Settings → Card guide size */
   border: 3px solid rgba(255,255,255,.9); border-radius: 4.5% / 3.2%; transition: border-color .15s, box-shadow .15s;
   box-shadow: 0 0 0 2000px rgba(0,0,0,.35);
   pointer-events: none;
@@ -116,6 +116,10 @@ textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-
 /* live feedback: amber = a card is being read (hold still), red = the name can't be read (glare: tilt the card) */
 .camera.seeing .guide { border-color: var(--accent); }
 .camera.glare .guide { border-color: var(--bad); }
+/* calibrating in the jig: the card's edges as found, over the guide */
+.cal-box { position: absolute; border: 2px dashed var(--good); border-radius: 4px; pointer-events: none; }
+.cal-info { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+.cal-info.ok { border-color: var(--good); }
 .cam-msg {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 8px; text-align: center; padding: 24px; background: rgba(0,0,0,.55);

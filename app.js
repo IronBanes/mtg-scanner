@@ -99,7 +99,9 @@ const defaultState = () => ({
   // backupAt/backupSig/backupSnooze (release 21): when the last backup was saved, a fingerprint of
   // the data it holds, and don't remind before this time — additive keys, so no SCHEMA bump
   // camId/camLabel (release 23): the camera picked for scanning ('' = the default back camera); additive
-  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' },
+  // jig/jigCamId/jigCamLabel/guide (release 24): scanning in the 3D-printed jig, the lens picked while in it, and
+  // the guide's height in % of the camera view; additive
+  settings: { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '', jig: false, jigCamId: '', jigCamLabel: '', guide: 92 },
 });
 let state = defaultState();
 function keepSafetyCopy(tag, raw) {
@@ -730,15 +732,161 @@ async function identifyNearGuide(src, guide, srcW, srcH, opts = {}, { retry = tr
 }
 
 // ---------------------------------------------------------------- camera
-const cam = { stream: null, running: false, auto: false, busy: false, lastSeen: null, lastAdded: null, gap: true, wake: null, misses: 0, foundAt: 0 };
+const cam = { stream: null, running: false, auto: false, busy: false, lastSeen: null, lastAdded: null, gap: true, wake: null, misses: 0, foundAt: 0, motionGen: 0, switchedAt: 0 };
 
-function guideRectInVideo() {
-  const v = $('#video'), box = $('#camera').getBoundingClientRect(), gr = $('#guide').getBoundingClientRect();
-  const vw = v.videoWidth, vh = v.videoHeight;
+/** How the video is laid into the camera box (object-fit: cover): its scale and offset, or null before it plays. */
+function videoFit() {
+  const v = $('#video'), vw = v.videoWidth, vh = v.videoHeight;
   if (!vw) return null;
+  const box = $('#camera').getBoundingClientRect();
   const scale = Math.max(box.width / vw, box.height / vh);
-  const offX = (box.width - vw * scale) / 2, offY = (box.height - vh * scale) / 2;
+  return { box, scale, offX: (box.width - vw * scale) / 2, offY: (box.height - vh * scale) / 2 };
+}
+function guideRectInVideo() {
+  const f = videoFit(); if (!f) return null;
+  const { box, scale, offX, offY } = f, gr = $('#guide').getBoundingClientRect();
   return { x: (gr.left - box.left - offX) / scale, y: (gr.top - box.top - offY) / scale, w: gr.width / scale, h: gr.height / scale };
+}
+
+// ---------------------------------------------------------------- scan jig (release 24)
+// The 3D-printed jig (jig/README.md on the scan-jig branch) holds the phone camera-down 66 mm over a card well,
+// lit from the sides by LEDs, with the Auto lens. Jig mode keeps its own lens choice, keeps the torch off, starts
+// auto-scan with the camera, and treats a card sliding in down the chute as a new card.
+const JIG_HEIGHT = 66; // mm from the lens to the card: what a size error converts to in spacers
+const JIG_LENSES = ['back triple camera', 'back dual wide camera']; // the "Auto" lenses that switch to macro up close
+const GUIDE_SIZES = [[92, 'Full (92%)'], [75, 'Large (75%)'], [60, 'Medium (60%)'], [50, 'Small (50%): Ultra wide in the jig']];
+const guideSize = () => (GUIDE_SIZES.some(([g]) => g === state.settings.guide) ? state.settings.guide : 92);
+function applyGuide() { $('#camera').style?.setProperty?.('--guide-h', guideSize() + '%'); }
+/** The saved lens's settings keys: the jig has its own, so moving the phone in and out of it undoes neither choice. */
+const camKeys = () => (state.settings.jig ? ['jigCamId', 'jigCamLabel'] : ['camId', 'camLabel']);
+function savedCam() {
+  const [ik, lk] = camKeys();
+  let id = state.settings[ik], label = state.settings[lk];
+  // first time in the jig: the Auto lens (wide framing, macro focus up close), when the phone has one
+  if (state.settings.jig && !label) label = camList.find((d) => JIG_LENSES.includes(String(d.label).trim().toLowerCase()))?.label || '';
+  return { id, label };
+}
+const isMulti = () => $('#multiControls').classList.contains('hidden') === false;
+function setScanMode(multi) {
+  $$('.seg-btn').forEach((x) => x.classList.toggle('active', (x.dataset.mode === 'multi') === multi));
+  $('#singleControls').classList.toggle('hidden', multi); $('#multiControls').classList.toggle('hidden', !multi);
+  if (!multi) { stopAuto(); stopCalibrate(); }
+  $('#scanResult').innerHTML = '';
+}
+function renderJig() {
+  const on = !!state.settings.jig;
+  $('#jigToggle').checked = on;
+  $('#calBtn').classList.toggle('hidden', !on);
+}
+async function setJig(on) {
+  state.settings.jig = !!on; save();
+  renderJig();
+  if (on) setScanMode(true); else stopCalibrate();
+  // a running camera moves to this mode's lens now (the hand-held default needs a restart: there's no label to find)
+  if (cam.stream) await withCamLock(restoreSavedCam);
+  if (cam.stream) await torchOff(cam.stream);
+  if (on && cam.stream && !cam.auto) startAuto();
+  else if (on && cam.auto) watchMotion(); // hand-held auto-scan already running: add the chute watcher
+}
+async function torchOff(stream) {
+  if (!state.settings.jig) return;
+  try {
+    const track = camTrack(stream);
+    if (track?.getCapabilities?.().torch) await track.applyConstraints({ advanced: [{ torch: false }] });
+  } catch {}
+}
+
+/** Lining the jig up: how far the found card (source px) is off the guide, in mm and %, and which shims/spacers
+    fix it. The picture's top is uphill (the chute end), so a card high in the picture needs the phone moved uphill:
+    thicker end shims. A card bigger than the guide means the phone is too low: more spacers. Pure, for testing. */
+function calibAdvice(found, guide) {
+  const mmPx = 88 / found.h; // the card's real length sets the scale
+  const dy = (found.y + found.h / 2 - (guide.y + guide.h / 2)) * mmPx; // + = toward the back wall
+  const dx = (found.x + found.w / 2 - (guide.x + guide.w / 2)) * mmPx; // + = right
+  const size = found.h / guide.h, spacer = (size - 1) * JIG_HEIGHT;
+  const r = (n) => Math.max(1, Math.round(Math.abs(n)));
+  const lines = [
+    Math.abs(dy) < 1 ? 'Ends ✓' : dy < 0 ? `Card is ${r(dy)} mm toward the chute: add ${r(dy)} mm to both end shims` : `Card is ${r(dy)} mm toward the back wall: take ${r(dy)} mm off both end shims`,
+    Math.abs(dx) < 1 ? 'Sides ✓' : `Card is ${r(dx)} mm ${dx < 0 ? 'left' : 'right'}: move the phone ${r(dx)} mm ${dx < 0 ? 'left' : 'right'} (side shim)`,
+    Math.abs(size - 1) < 0.015 ? 'Height ✓' : `Card is ${Math.round(size * 100)}% of the guide: ${size > 1 ? 'add' : 'take off'} about ${r(spacer)} mm of spacers on each pillar`,
+  ];
+  return { dx, dy, size, spacer, ok: lines.every((l) => l.endsWith('✓')), lines };
+}
+const cal = { on: false, timer: 0 };
+async function startCalibrate() {
+  cal.on = true; // first, so the jig's camera start doesn't begin auto-scan
+  if (!cam.stream && !(await startCamera())) { cal.on = false; return; }
+  if (!cal.on) return; // tapped again (stopped) while the camera was starting
+  stopAuto();
+  $('#calBtn').textContent = 'Stop calibrating';
+  setStatus('Calibrating: put one card in the well');
+  calibrateTick();
+}
+function stopCalibrate() {
+  if (!cal.on) return;
+  cal.on = false; clearTimeout(cal.timer);
+  $('#calBtn').textContent = 'Calibrate';
+  $('#calBox').classList.add('hidden');
+  $('#scanResult').innerHTML = ''; setStatus('');
+}
+function calibrateTick() {
+  if (!cal.on) return;
+  const v = $('#video'), guide = guideRectInVideo(), f = videoFit();
+  const found = guide && cam.stream && findCardEdges(v, guide, v.videoWidth, v.videoHeight);
+  const box = $('#calBox');
+  if (!found) {
+    box.classList.add('hidden');
+    $('#scanResult').innerHTML = '<div class="cal-info"><b>No card edges found.</b> Put one card in the well, with the LEDs on.</div>';
+  } else {
+    const a = calibAdvice(found, guide);
+    Object.assign(box.style || {}, { left: found.x * f.scale + f.offX + 'px', top: found.y * f.scale + f.offY + 'px', width: found.w * f.scale + 'px', height: found.h * f.scale + 'px' });
+    box.classList.remove('hidden');
+    $('#scanResult').innerHTML = `<div class="cal-info${a.ok ? ' ok' : ''}">${a.ok ? '<b>Lined up ✓</b> Ready to scan.<br>' : ''}${a.lines.map(esc).join('<br>')}</div>`;
+  }
+  cal.timer = setTimeout(calibrateTick, 400);
+}
+
+/** A small gray thumbnail of the guide, for spotting a card sliding in (jig mode). */
+function guideThumb(src, rect) {
+  const W = 12, H = 16, c = document.createElement('canvas'); c.width = W * 4; c.height = H * 4;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src, rect.x, rect.y, rect.w, rect.h, 0, 0, W * 4, H * 4);
+  const d = g.getImageData(0, 0, W * 4, H * 4).data, t = new Float32Array(W * H);
+  // 4×4 blocks averaged: a flickering light or sensor noise mostly cancels out, a moving card doesn't
+  for (let y = 0; y < H * 4; y++) for (let x = 0; x < W * 4; x++) { const p = (y * W * 4 + x) * 4; t[((y >> 2) * W) + (x >> 2)] += grayOf(d[p], d[p + 1], d[p + 2]) / 16; }
+  return t;
+}
+const thumbDiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+const MOTION = 20; // mean gray change (0–255) between samples that counts as a card moving
+/** While auto-scan runs in the jig, sample the guide every 100 ms: a card sliding in over the last one is a new
+    card, even one with the same name (the OCR frames, ~1 s apart, can miss the slide entirely). */
+function watchMotion() {
+  let prev = null;
+  const gen = ++cam.motionGen; // one watcher at a time: a newer one (or stopAuto) retires this one
+  const tick = () => {
+    if (gen !== cam.motionGen || !cam.auto || !state.settings.jig) return;
+    const rect = guideRectInVideo();
+    // a lens change (and the second after it) swaps the picture, not the card: start comparing afresh
+    if (camSwitching || Date.now() - cam.switchedAt < 1500) prev = null;
+    else if (rect && cam.stream) {
+      try {
+        const t = guideThumb($('#video'), rect);
+        if (prev && thumbDiff(prev, t) > MOTION) { cam.gap = true; cam.lastSeen = null; }
+        prev = t;
+      } catch {}
+    }
+    setTimeout(tick, 100);
+  };
+  tick();
+}
+/** Share of blown-out pixels in the name box: glare on a sleeve or foil, rather than a blurred or misplaced card. */
+function nameGlare(src, rect) {
+  const z = NAME_ZONE, W = 120, H = 16, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src, rect.x + rect.w * z.x, rect.y + rect.h * z.y, rect.w * z.w, rect.h * z.h, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  let n = 0; for (let p = 0; p < W * H; p++) if (Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]) >= 250) n++;
+  return n / (W * H);
 }
 
 /** Starting and switching the camera take turns: each waits for the one in progress (one camera open at a time). */
@@ -761,9 +909,12 @@ async function startCameraNow() {
     await listCameras();
     await restoreSavedCam();
     if (!cam.stream) return false; // stopped meanwhile, or the saved lens and the way back both failed
+    await torchOff(cam.stream);
     $('#camMsg').classList.add('hidden');
     getWorker().then(() => setStatus('Ready')).catch((e) => setStatus(e.message));
     setStatus('Loading scanner…');
+    // in the jig, the camera starting is the start of a scanning session (startAuto doesn't need the lock: the camera is on)
+    if (state.settings.jig && isMulti() && !cam.auto && !cal.on) startAuto();
     return true;
   } catch (e) {
     camUnavailable(e);
@@ -776,7 +927,7 @@ function camUnavailable(e) {
   $('#camMsg').classList.remove('hidden');
 }
 function stopCamera() {
-  stopAuto();
+  stopAuto(); stopCalibrate();
   if (cam.stream) cam.stream.getTracks?.().forEach((t) => t.stop());
   cam.stream = null;
   renderCamPicker();
@@ -822,7 +973,7 @@ async function keepFocus(stream) {
 }
 /** Open the saved camera, else the default back camera. A refused permission is passed on. */
 async function openCamStream() {
-  const md = navigator.mediaDevices, id = state.settings.camId;
+  const md = navigator.mediaDevices, id = state.settings[camKeys()[0]];
   if (id) {
     try { return await md.getUserMedia(camConstraints(id)); }
     catch (e) {
@@ -872,6 +1023,7 @@ function switchCamera(id) { return withCamLock(() => switchCameraNow(id)); }
 async function switchCameraNow(id) {
   if (!cam.stream || !id || id === currentCamId()) { renderCamPicker(); return; }
   const prev = currentCamId(), old = cam.stream;
+  const [ik, lk] = camKeys(); // the mode this switch was for, even if Jig is toggled while the lens opens
   camSwitching = true; renderCamPicker();
   $('#shutterBtn').disabled = true;
   try {
@@ -896,18 +1048,18 @@ async function switchCameraNow(id) {
     cam.lastSeen = null; cam.misses = 0;
     if (ok) {
       const d = camList.find((c) => c.deviceId === id);
-      Object.assign(state.settings, { camId: id, camLabel: d?.label || '' });
+      Object.assign(state.settings, { [ik]: id, [lk]: d?.label || '' });
       save();
     } else toast('Couldn’t open that camera');
   } finally {
-    camSwitching = false;
+    camSwitching = false; cam.switchedAt = Date.now();
     $('#shutterBtn').disabled = cam.busy;
     renderCamPicker();
   }
 }
 /** After the default camera opened: if the saved one is still here under a new id (same label), switch to it. */
 async function restoreSavedCam() {
-  const { camId, camLabel } = state.settings;
+  const { id: camId, label: camLabel } = savedCam();
   if (!camLabel || !cam.stream) return;
   const cur = currentCamId();
   if (cur && cur === camId) return;
@@ -933,11 +1085,18 @@ async function scanOnce() {
 
 async function startAuto() {
   if (!cam.stream && !(await startCamera())) return;
+  if (cam.auto) return; // the jig's camera start began it meanwhile
+  stopCalibrate();
   cam.auto = true; cam.lastSeen = null; cam.gap = true; cam.misses = 0;
   $('#autoBtn').textContent = 'Stop auto-scan'; $('#autoBtn').classList.remove('primary');
-  try { cam.wake = await navigator.wakeLock?.request('screen'); } catch {}
-  setStatus('Auto-scan on — show cards one at a time');
+  try {
+    const wake = await navigator.wakeLock?.request('screen');
+    if (cam.auto) cam.wake = wake; else wake?.release(); // stopped while the lock was on its way
+  } catch {}
+  if (!cam.auto) return;
+  setStatus(state.settings.jig ? 'Jig auto-scan on — slide cards down the chute' : 'Auto-scan on — show cards one at a time');
   loopAuto();
+  if (state.settings.jig) watchMotion();
 }
 /** Color the guide outline: 'seeing' (a card is read, hold still), 'found' (added), 'glare' (can't read the name), or none. */
 function outline(mode) {
@@ -946,7 +1105,7 @@ function outline(mode) {
   if (mode) c.add(mode);
 }
 function stopAuto() {
-  cam.auto = false; outline(null);
+  cam.auto = false; cam.motionGen++; outline(null);
   $('#autoBtn').textContent = 'Start auto-scan'; $('#autoBtn').classList.add('primary');
   try { cam.wake && cam.wake.release(); } catch {} cam.wake = null;
 }
@@ -959,7 +1118,9 @@ async function loopAuto() {
       // Old-frame crops add two OCR passes to every miss, so auto-scan only uses them when "Scanning old cards"
       // is on in Settings. The shutter and Photo buttons always try them.
       const v = $('#video'), { card, text } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight, { exact: state.settings.exact, oldFrame: !!state.settings.oldCards },
-        { retry: (cam.misses || 0) % 2 === 0 }); // edge retry on every other miss, so a busy table can't double every frame
+        // edge retry on every other miss, so a busy table can't double every frame; the jig's black bed isn't busy,
+        // and its stack height moves the card ±4%, so there it retries every miss
+        { retry: !!state.settings.jig || (cam.misses || 0) % 2 === 0 });
       if (!cam.auto) break;
       if (!card) {
         // one unreadable frame (a flicker, or a flaky old-frame read) is not an empty table: only two misses in a
@@ -968,10 +1129,17 @@ async function loopAuto() {
         if (cam.misses >= 2) cam.gap = true;
         cam.lastSeen = null;
         // text but no match, several frames running: usually glare across the name (foils, sleeves)
-        const glare = !!text && cam.misses >= 3;
-        outline(glare ? 'glare' : null);
-        setStatus(glare ? 'Can’t read the name — tilt the card a little to move the glare off it'
-          : text ? `Reading… "${text}"` : 'Waiting for a card…');
+        const stuck = !!text && cam.misses >= 3;
+        outline(stuck ? 'glare' : null);
+        // in the jig the card can't be tilted, and its side lights shouldn't reflect: tell glare (blown-out pixels
+        // on the name) from a card that's blurred or off the guide
+        let msg = 'Can’t read the name — tilt the card a little to move the glare off it';
+        if (stuck && state.settings.jig) {
+          let glare = 0; try { glare = nameGlare(v, rect); } catch {}
+          msg = glare > 0.03 ? 'Glare on the name — shade the jig from room lights, or try the card unsleeved'
+            : 'Can’t read the name — push the card against the back wall, or tap Calibrate';
+        }
+        setStatus(stuck ? msg : text ? `Reading… "${text}"` : (state.settings.jig ? 'Waiting for a card — slide one down the chute' : 'Waiting for a card…'));
       } else {
         cam.misses = 0;
         // need the same card twice in a row; re-add the same name only after the frame changed
@@ -2695,6 +2863,11 @@ function openSettings() {
     <label class="toggle"><input type="checkbox" id="setOldCards" ${state.settings.oldCards ? 'checked' : ''}> Scanning old cards (1993–2003)</label>
     <p class="muted">Auto-scan then also tries the old-card name reading on every frame. It's slower, so leave it off for newer cards. The shutter and Photo buttons always try it.</p>
     <p class="muted">“Exact printing” on the Scan tab also reads the set code / collector number at the bottom of newer cards (2015+) so the right version and price are picked. Turn it off for faster scanning.</p>
+    <h3>Scan jig</h3>
+    <label class="toggle"><input type="checkbox" id="setJig" ${state.settings.jig ? 'checked' : ''}> Scanning in the jig</label>
+    <p class="muted">Same as “Jig” on the Scan tab: uses the jig’s own lens (Auto the first time), keeps the torch off, starts auto-scan with the camera, and counts a card sliding down the chute as a new card. “Calibrate” then shows which shims and spacers line the card up.</p>
+    <label class="field"><span>Card guide size</span><select id="setGuide">${GUIDE_SIZES.map(([g, name]) => `<option value="${g}"${g === guideSize() ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+    <p class="muted">Full fits a card held close, or the jig with the Auto lens. If Auto won’t focus in the jig, pick Ultra wide (0.5×) on the camera and Small here.</p>
     <h3>Backup</h3>
     <p class="muted">Your data lives only on this phone (${(bytes / 1024).toFixed(0)} KB). Export a backup now and then — it's one file you can save to iCloud Drive / Files.</p>
     <div class="row gap wrap"><button class="btn" id="bkExport">Export backup</button><label class="btn">Restore backup<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
@@ -2713,6 +2886,8 @@ function openSettings() {
   }));
   $('#setSound').onchange = (e) => { state.settings.sound = e.target.checked; save(); };
   $('#setOldCards').onchange = (e) => { state.settings.oldCards = e.target.checked; save(); };
+  $('#setJig').onchange = (e) => setJig(e.target.checked);
+  $('#setGuide').onchange = (e) => { state.settings.guide = Number(e.target.value) || 92; save(); applyGuide(); };
   $('#setAlsoColl').onchange = (e) => { state.settings.alsoCollection = e.target.checked; save(); };
   $('#setCond').onchange = (e) => { state.settings.cond = condOf({ cond: e.target.value }); save(); };
   $('#setLang').onchange = (e) => { state.settings.lang = langOf({ lang: e.target.value }); save(); };
@@ -2789,6 +2964,7 @@ function setView(v) {
 function renderAll() { renderDestSelect(); renderRecent(); renderCollection(); renderDecks();
   $('#searchOwned').checked = !!state.settings.searchOwned; // stays in sync after a backup restore
   $('#tradeOnly').checked = !!state.settings.tradeOnly;
+  applyGuide(); renderJig();
   if (searchCards.length) renderSearchResults();
   renderBackupBanner();
 }
@@ -2839,13 +3015,11 @@ function init() {
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') hideModal(); });
 
   $('#destSelect').onchange = (e) => handleNewDeckOption(e.target, (id) => { state.settings.dest = id || 'none'; save(); renderDestSelect(); });
-  $$('.seg-btn').forEach((b) => (b.onclick = () => {
-    $$('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
-    const multi = b.dataset.mode === 'multi';
-    $('#singleControls').classList.toggle('hidden', multi); $('#multiControls').classList.toggle('hidden', !multi);
-    if (!multi) stopAuto();
-    $('#scanResult').innerHTML = '';
-  }));
+  $$('.seg-btn').forEach((b) => (b.onclick = () => setScanMode(b.dataset.mode === 'multi')));
+  applyGuide(); renderJig();
+  if (state.settings.jig) setScanMode(true);
+  $('#jigToggle').onchange = (e) => setJig(e.target.checked);
+  $('#calBtn').onclick = () => (cal.on ? stopCalibrate() : startCalibrate());
   $('#exactToggle').checked = state.settings.exact;
   $('#exactToggle').onchange = (e) => { state.settings.exact = e.target.checked; save(); };
   $('#startCamBtn').onclick = startCamera;
