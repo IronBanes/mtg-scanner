@@ -57,7 +57,8 @@ would stop wherever friction left it.
 | `stl/stand_wedge_x2.stl` | **2** | any | 205 × 94 mm, prints flat. 30° wedges; pegs go into the sockets under the pillars |
 | `stl/stand_tie_bar_x2.stl` | **2** | any | Halving slots lock the two wedges together at the table |
 | `stl/height_spacers_kit.stl` | 1 | any | 4 each of 1, 2 and 4 mm spacers (Ø5.4 holes) |
-| `stl/centring_shims_kit.stl` | 1 | any | Side shims (30 mm long), and end shims in pairs (25 mm long, one each side of the cable): 1, 2, 4, 8, 12 mm |
+| `stl/light_box_x2.stl` | **2** | white | Sits on the base outside each diffuser and holds an LED strip; its lid laps over the panel top |
+| `stl/centring_shims_kit.stl` | 1 | any | Side shims (77 mm long, 4 mm tall), and end shims in pairs (25 mm long, one each side of the cable): 1, 2, 4, 8, 12 mm |
 
 Everything fits a 220 × 220 mm bed.
 
@@ -67,6 +68,7 @@ Everything fits a 220 × 220 mm bed.
 - Print the base and deck in **matte** black so the bed doesn't reflect. Don't use ironing on the base: a slightly
   rough floor is less shiny.
 - Print the diffusers in plain white at 100 % infill, so they light evenly.
+- Print the light boxes in white too, lying on their outer wall (open side up).
 - Print the chute top-face-up and leave its floor as printed. If cards drag, a light sanding along the slide
   direction helps.
 
@@ -86,32 +88,62 @@ at the chute lip must be flush: file off any step there, or cards catch on it.
    goes at the **high** end.
 3. Push the chute's tenons into the base's uphill end.
 4. Slide a diffuser panel down into the grooves on each side.
-5. Put one **4 mm** spacer on each pillar pin (that's the nominal height).
-6. Drop the deck onto the pins, fences up, with the cable-gap fence at the **low** end.
-7. Put the two **12 mm end shims** against the bottom fence, one each side of the cable gap. Put the **12 mm
+5. Stick an LED strip (see Lighting) along the inside of each light box's outer wall, at the height of the cable
+   notches, and lead the wire out through a notch. Stand each box on the base behind its panel, between the
+   pillar and the post, with the lid over the panel's top edge.
+6. Put one **4 mm** spacer on each pillar pin (that's the nominal height).
+7. Drop the deck onto the pins, fences up, with the cable-gap fence at the **low** end.
+8. Put the two **12 mm end shims** against the bottom fence, one each side of the cable gap. Put the **12 mm
    side shim** against the side fence.
-8. Lay the phone screen-up, camera end uphill, resting on the end shims and against the side shim. Gravity holds
-   it down there. The screen stays free to tap, the cable fits through the gap, and the side buttons clear the
-   short fence.
+9. Lay the phone screen-up, camera end uphill, resting on the end shims and against the side shim. Gravity holds
+   it down there.
+   - The screen stays free to tap, and the cable fits through the gap.
+   - The side fence and shims are only 4 mm tall, so they sit under the side buttons. They also close the gap
+     beside the phone, so no room light gets through the camera window.
 
 ## Using it
 
 1. In the app, open Scan, tap the lens chip and pick **Auto**.
 2. Choose Multi, then Start auto-scan.
-3. Lay a card face-up on the chute, top edge first, and let go. It slides into the well and stops on the back wall.
+3. Lay a card face-up on the chute with its **name end uphill** (it slides in bottom edge first) and let go. It
+   slides into the well and stops on the back wall. The picture's top is the phone's top, which points uphill.
 4. When it beeps, lay the next one on the chute. Your hand blocks the view for a moment, so the app sees a gap
    and will even add two copies of the same card in a row.
 
-The well holds about 5 mm of cards (about 10 sleeved or 15 unsleeved). Lift the stack out with the finger notches
-when it gets there; the chute lip is set just above that height. The jig is calibrated for the middle of the stack,
+The well holds about 5 mm of cards (about 10 sleeved or 15 unsleeved). Lift the stack out from the open middle of the
+well (the side guides are only at the ends) when it gets there; the chute lip is set just above that height. The jig is calibrated for the middle of the stack,
 so the card is about ±4 % of the guide size from empty to full. The app's edge-finding retry covers that.
 
 If unsleeved cards stick on the chute, rebuild with `TILT = 35` (the camera geometry doesn't change).
 
-**Light:** set the jig beside a window or a desk lamp, or stick an LED strip on the outside of each white panel.
-The panels sit 64 mm off-centre, so their reflection lands outside the card. Seen from the lens 66 mm up, the
-mirror point of a light 64 mm out and 0–51 mm up is 36–64 mm from centre, past the card's 33 mm half-width. That
-keeps glare off sleeves and foils.
+## Lighting
+
+The phone and the black deck roof over the card, so room light barely reaches it. The jig brings its own light:
+an LED strip in a white box behind each diffuser panel.
+
+![phone's view, LEDs on](renders/05_phone_view_leds_on.png)
+
+*What the phone sees with only the LEDs on (render; the phone is hidden because the camera is inside it).*
+
+**What to buy:** a **5 V USB COB LED strip**, 8–10 mm wide, neutral white (4000–5000 K) with high CRI (90+). An
+inline USB dimmer/switch helps. Cut two pieces about 75 mm long at the strip's cut marks, and wire them in
+parallel to one USB lead (or use two short USB strips). Power them from a USB charger or power bank. COB strips
+give a continuous line of light with no dots.
+
+**Why it's laid out like this:**
+- **No glare.** The lit panels sit 64 mm to each side. A flat card or sleeve mirrors a light into the lens only if
+  the mirror point lands on the card. Seen from the lens 66 mm up, a light 64 mm out and 20–49 mm up mirrors at
+  37–49 mm from centre, past the card's 33 mm half-width. So sleeves and foils don't show a hot-spot.
+- **The deck stays black.** A shiny sleeve mirrors whatever is right above the card, which is the deck's underside.
+  Black there means no veil of glare.
+- **Only the top part of each panel is lit** (the box's floor masks the panel below 25 mm). Light from low down
+  skims the card and makes its near edge much brighter than its middle. Lit from 20–49 mm up, the card's edges
+  are about 1.4× as bright as its centre, which OCR copes with. A fully lit panel would be about 2×.
+- **The well has no side walls in the middle,** so they don't shade the card's edges.
+- **The phone's torch isn't used** (the app doesn't turn it on). It sits right beside the lens and would put a
+  hot-spot in the middle of every sleeved card.
+
+No LEDs to hand? A desk lamp beside the jig, shining at a panel, works too.
 
 ## Calibrating
 
@@ -123,6 +155,8 @@ shims are for.
      moves the phone uphill. Card toward the back wall: take thickness out.
    - Card toward the **side-fence** side: take thickness out of the **side** shim. Toward the other side: add it.
    - Each mm of shim moves the card about 1 mm. Combine the 1/2/4/8/12 mm shims to get 0–27 mm.
+   - If you end up with less than 5 mm of end shim, the top edge of the deck's camera window can show past the
+     phone. Put a strip of black tape over that edge.
 2. **Height.** With the card centred, check it against the guide outline.
    - Card **bigger** than the guide: the phone is too low. Add spacers (1 mm is about 1.5 % of the size).
    - Card **smaller** than the guide: take spacers away (4 → 2 + 1, and so on).

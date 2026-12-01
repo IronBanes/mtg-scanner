@@ -152,7 +152,9 @@ def build():
         cardedge=mat('Card back', (0.08, 0.05, 0.03), 0.6),
         lens=mat('Lens', (0, 0, 0), 0.05),
         table=mat('Table', (0.55, 0.45, 0.35), 0.8),
+        led=mat('LED', (1, 1, 1), 0.3, emit=(1.0, 0.95, 0.85)),
     )
+    M['led'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 30.0
 
     x0, x1, y0, y1, _, z0 = P['plate']
     hw, hl, w = P['well_w'] / 2, P['well_l'] / 2, P['wall']
@@ -173,8 +175,12 @@ def build():
     base = box('Base', x0, x1, y0, y1, 0, z0, CP)
     adds = [
         box('wb', -hw - w, hw + w, -hl - w, -hl, z0, P['wall_top'], CP),   # back wall: the card stop
-        box('wl', -hw - w, -hw, -hl - w, y1, z0, P['wall_top'], CP),
-        box('wr', hw, hw + w, -hl - w, y1, z0, P['wall_top'], CP),
+        # side guides only at the ends: the open middle (y -28..28) lets the side light reach the card's edges
+        # and is where your fingers lift the stack out
+        box('wl1', -hw - w, -hw, -hl, -28, z0, P['wall_top'], CP),
+        box('wl2', -hw - w, -hw, 28, y1, z0, P['wall_top'], CP),
+        box('wr1', hw, hw + w, -hl, -28, z0, P['wall_top'], CP),
+        box('wr2', hw, hw + w, 28, y1, z0, P['wall_top'], CP),
         box('mouth', -hw, hw, my, y1, z0, lip, CP),                        # lip the chute lands on
     ]
     for x in (-P['px'], P['px']):
@@ -185,13 +191,6 @@ def build():
     boolean(base, adds, 'UNION')
 
     cuts = []
-    r = 12.0
-    for s in (-1, 1):  # finger notches through both side walls
-        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=8, vertices=64,
-                                            location=(s * (hw + w / 2), -10, z0 + 0.5 + r), rotation=(0, math.pi / 2, 0))
-        n = bpy.context.active_object
-        _move(n, CP)
-        cuts.append(n)
     # 45 deg chamfer on the lip's downhill edge so a sliding card drops cleanly onto the stack
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, my, lip), rotation=(math.pi / 4, 0, 0))
     ch = bpy.context.active_object
@@ -242,11 +241,15 @@ def build():
     dt = dz + P['deck_t']
     deck = box('Deck', -72, 72, -160, 52, dz, dt, CP)
     fence_x, fence_y = 37.0, -150.0   # inner faces, with the nominal 12 mm shims the lens cluster is over the card
-    fen = [box('fs', fence_x, fence_x + 4, 11, 41, dt, dt + 8, CP),
+    # side fence: low (4 mm, under the side buttons) and long, so it and the side shims close the gap beside the
+    # phone over the whole camera window, however far the shims push the phone
+    fen = [box('fs', fence_x, fence_x + 4, -36, 41, dt, dt + 4, CP),
            box('fb1', -62, -28, fence_y - 4, fence_y, dt, dt + 8, CP),     # gap -28..-4 for the USB-C cable
            box('fb2', -4, fence_x + 4, fence_y - 4, fence_y, dt, dt + 8, CP)]
     boolean(deck, fen, 'UNION')
-    dc = [box('win', -30, 34, -30, 34, dz - 1, dt + 1, CP)]
+    # camera window: any lens position the shims allow (+-12 mm) plus the lens radius; the phone always covers it
+    # (with end shims under 5 mm, its top 5 mm can show past the phone's top edge: tape over it)
+    dc = [box('win', -25, 25, -32, 22, dz - 1, dt + 1, CP)]
     for x in (-P['px'], P['px']):
         for y in (P['py_back'], P['py_front']):
             dc.append(cyl('h', x, y, dz - 1, dt + 1, P['hole_d'] / 2, CP))
@@ -259,13 +262,34 @@ def build():
         d = box('Diffuser_' + ('L' if x < 0 else 'R'), x - P['panel_t'] / 2, x + P['panel_t'] / 2, py0, py1, z0 - 0.8, P['post_top'] - 0.5, CP)
         setmat(child(d), M['white'])
 
+    # ---------- LIGHT BOXES: hold a 5 V COB LED strip behind each diffuser panel. Only the panel's upper part
+    # (z 25-54) is lit: low, grazing light would make the near edge of the card much brighter than the middle.
+    lb_y0, lb_y1 = P['post_y'] + 4 + 0.2, P['py_front'] - 6 - 0.2
+    for s in (-1, 1):
+        def sb(name, a, b, ya, yb, za, zb):
+            xa, xb = sorted((s * a, s * b))
+            return box(name, xa, xb, ya, yb, za, zb, CP)
+        lb = sb('Lightbox_' + ('L' if s < 0 else 'R'), 73, 75, lb_y0, lb_y1, z0, 56)          # outer wall
+        parts = [sb('top', 63, 75, lb_y0, lb_y1, 54, 56),                                     # lid, laps over the panel top
+                 sb('floor', 65, 75, lb_y0, lb_y1, 23, 25),                                   # masks the panel below z 25
+                 sb('end1', 65, 75, lb_y0, lb_y0 + 2, z0, 56),
+                 sb('end2', 65, 75, lb_y1 - 2, lb_y1, z0, 56)]
+        boolean(lb, parts, 'UNION')
+        notches = [sb('n1', 69, 73.01, lb_y0 - 0.1, lb_y0 + 2.1, 30, 36),                    # strip lead out, either end
+                   sb('n2', 69, 73.01, lb_y1 - 2.1, lb_y1 + 0.1, 30, 36)]
+        boolean(lb, notches, 'DIFFERENCE')
+        setmat(child(lb), M['white'])
+        led = sb('LED strip (ref) ' + ('L' if s < 0 else 'R'), 72, 73, lb_y0 + 4, lb_y1 - 4, 36, 44)
+        _move(led, CR)
+        setmat(child(led), M['led'])
+
     # ---------- SPACERS in place (nominal 4 mm) and SHIMS in place (nominal 12 mm)
     for x in (-P['px'], P['px']):
         for y in (P['py_back'], P['py_front']):
             s = box('Spacer4', x - 6, x + 6, y - 6, y + 6, P['pillar_top'], dz, CP)
             boolean(s, [cyl('h', x, y, P['pillar_top'] - 1, dz + 1, P['hole_d'] / 2, CP)], 'DIFFERENCE')
             setmat(child(s), M['grey'])
-    for o in (box('Shim_side_12 (in place)', 25, 37, 11, 41, dt, dt + 8, CP),
+    for o in (box('Shim_side_12 (in place)', 25, 37, -36, 41, dt, dt + 4, CP),
               box('Shim_end_12 (in place)', -56, -31, fence_y, fence_y + 12, dt, dt + 8, CP),
               box('Shim_end_12 (in place).b', -1, 24, fence_y, fence_y + 12, dt, dt + 8, CP)):
         setmat(child(o), M['orange'])
@@ -337,7 +361,7 @@ def build():
     setmat(join(sp, 'Kit_spacers (4x 1,2,4 mm)'), M['grey'])
     sh = []
     for j, tt in enumerate((1, 2, 4, 8, 12)):
-        sh.append(box('s', 300, 330, -20 + j * 12, -20 + j * 12 + 8, 0, tt, CK))          # side shim 30 long
+        sh.append(box('s', 220, 297, -20 + j * 12, -20 + j * 12 + 4, 0, tt, CK))          # side shim 77 long, 4 tall
         sh.append(box('e', 340, 365, -20 + j * 12, -20 + j * 12 + 8, 0, tt, CK))          # end shims 25 long, x2
         sh.append(box('e', 370, 395, -20 + j * 12, -20 + j * 12 + 8, 0, tt, CK))
     setmat(join(sh, 'Kit_shims (side 1-12, end 2x 1-12 mm)'), M['orange'])
@@ -425,12 +449,58 @@ def render_previews(folder):
         o.hide_render = False
 
 
+def render_phone_view(folder):
+    """What the phone sees: the LED boxes on, room lights dimmed, a camera at the lens with the 24 mm-equivalent
+    field of view (34.6 mm 4:3 'sensor' long side), portrait 3:4 like the app's viewfinder."""
+    sc = bpy.context.scene
+    tilt = bpy.data.objects['Tilt']
+    d = bpy.data.cameras.new('Cam_phone')
+    d.lens, d.sensor_fit, d.sensor_width = 24.0, 'AUTO', 34.6
+    d.clip_start, d.clip_end = 1, 1000
+    cam = bpy.data.objects.new('Cam_phone', d)
+    sc.collection.objects.link(cam)
+    cam.parent = tilt
+    cam.location = (0, 0, 72.0)           # estimated entrance pupil, base frame; looks down -Z, image up = +Y
+    lights = []
+    for s in (-1, 1):                     # each lit diffuser window modelled as an area light facing the card
+        ld = bpy.data.lights.new('LED light', 'AREA')
+        ld.shape, ld.size, ld.size_y, ld.energy = 'RECTANGLE', 29, 85, 40000.0   # scene units are mm
+        lo = bpy.data.objects.new('LED light', ld)
+        sc.collection.objects.link(lo)
+        lo.parent = tilt
+        lo.location = (s * 63.0, -5, 39.5)             # just inside the panel, over its lit part (z 25-54)
+        lo.rotation_euler = (0, s * math.pi / 2, 0)    # emits along -s X, towards the card
+        lights.append(lo)
+    saved = {n: bpy.data.objects[n].hide_render for n in ('Key', 'Fill', 'Sun')}
+    for n in saved:
+        bpy.data.objects[n].hide_render = True
+    bg = sc.world.node_tree.nodes['Background'].inputs[1]
+    old_bg, bg.default_value = bg.default_value, 0.05
+    rx, ry = sc.render.resolution_x, sc.render.resolution_y
+    sc.render.resolution_x, sc.render.resolution_y = 900, 1200
+    for o in bpy.data.objects:   # the phone itself is hidden (the camera is inside it); room lights stay off
+        o.hide_render = o.name.startswith(('Phone', 'Screen', 'Lens', 'Card on chute', 'Key', 'Fill', 'Sun'))
+    sc.camera = cam
+    sc.render.filepath = os.path.join(folder, '05_phone_view_leds_on.png')
+    bpy.ops.render.render(write_still=True)
+    for o in bpy.data.objects:
+        o.hide_render = False
+    for n, v in saved.items():
+        bpy.data.objects[n].hide_render = v
+    bg.default_value = old_bg
+    sc.render.resolution_x, sc.render.resolution_y = rx, ry
+    for lo in lights:
+        lo.hide_render = True
+    bpy.data.collections['Print kits (layout)'].hide_render = True
+
+
 # (object, file, rotation that lays it flat for printing)
 EXPORTS = [
     ('Base', 'base.stl', (0, 0, 0)),
     ('Chute', 'chute.stl', (0, 0, 0)),
     ('Deck', 'deck_phone_cradle.stl', (0, 0, 0)),
     ('Diffuser_L', 'diffuser_panel_x2.stl', (0, 90, 0)),
+    ('Lightbox_R', 'light_box_x2.stl', (0, 90, 0)),
     ('Stand_wedge_L', 'stand_wedge_x2.stl', (0, 90, 0)),
     ('Stand_tie_1', 'stand_tie_bar_x2.stl', (0, 0, 0)),
     ('Kit_spacers (4x 1,2,4 mm)', 'height_spacers_kit.stl', (0, 0, 0)),
