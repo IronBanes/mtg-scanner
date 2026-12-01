@@ -856,6 +856,18 @@ function renderCamPicker() {
   pick.classList.remove('hidden');
 }
 /** Switch the running camera. The old one stops first: iPhones can't keep two cameras open. */
+/** Open a camera by id, giving up after `ms` so a request that never answers can't hold the camera lock forever
+ * (a stream that turns up late is closed). Only for switches: the first start may be waiting on the permission prompt. */
+function openCamWithin(id, ms = 10000) {
+  const p = navigator.mediaDevices.getUserMedia(camConstraints(id));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(Object.assign(new Error('The camera took too long to open'), { name: 'TimeoutError' }));
+      p.then((s) => s.getTracks?.().forEach((t) => t.stop()), () => {});
+    }, ms);
+    p.then((s) => { clearTimeout(timer); resolve(s); }, (e) => { clearTimeout(timer); reject(e); });
+  });
+}
 function switchCamera(id) { return withCamLock(() => switchCameraNow(id)); }
 async function switchCameraNow(id) {
   if (!cam.stream || !id || id === currentCamId()) { renderCamPicker(); return; }
@@ -863,13 +875,15 @@ async function switchCameraNow(id) {
   camSwitching = true; renderCamPicker();
   $('#shutterBtn').disabled = true;
   try {
+    while (cam.busy) await sleep(50); // let a scan that's reading finish on the old lens (new ones wait: camSwitching)
+    if (cam.stream !== old) return; // stopped meanwhile
     old.getTracks?.().forEach((t) => t.stop());
     let next, ok = true;
-    try { next = await navigator.mediaDevices.getUserMedia(camConstraints(id)); }
+    try { next = await openCamWithin(id); }
     catch {
       ok = false; camFailed.add(id);
       // back to the one that worked (or the default back camera when the browser didn't say which that was)
-      try { next = await navigator.mediaDevices.getUserMedia(camConstraints(prev)); }
+      try { next = await openCamWithin(prev); }
       catch (e2) { if (cam.stream === old) { stopCamera(); camUnavailable(e2); } return; }
     }
     if (cam.stream !== old) { next.getTracks?.().forEach((t) => t.stop()); return; } // the camera was stopped meanwhile
@@ -914,7 +928,7 @@ async function scanOnce() {
     if (card) { beep(); showResult(cache(card), text); setStatus(''); }
     else { setStatus(text ? `Couldn't match "${text}" — try again, or tap Type` : 'No card name found — fill the frame & hold steady'); beep(300); }
   } catch (e) { setStatus('Error: ' + e.message); }
-  finally { cam.busy = false; $('#shutterBtn').disabled = false; }
+  finally { cam.busy = false; $('#shutterBtn').disabled = camSwitching; }
 }
 
 async function startAuto() {

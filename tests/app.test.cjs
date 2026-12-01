@@ -3825,3 +3825,35 @@ test('review (Sonnet): only "front" labels count as front cameras', () => {
   assert.equal(a.call('isFrontCam', 'USB user camera'), false);
   assert.equal(a.call('isFrontCam', 'Back Camera'), false);
 });
+
+test('review (Sonnet 2): a lens that never answers times out and goes back; one that turns up late is closed', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  const gum = p.md.getUserMedia;
+  let late;
+  p.md.getUserMedia = (c) => c.video.deviceId?.exact === 'tele' ? new Promise((r) => { late = () => r(gum(c)); }) : gum(c);
+  const switching = a.call('switchCamera', 'tele');
+  await settle();
+  a.advance(10000);
+  await switching;
+  assert.equal(a.eval('camSwitching'), false, 'the lock is free again');
+  assert.equal(a.element('#video').srcObject, a.eval('cam.stream'));
+  assert.match(a.element('#toast').innerHTML, /Couldn’t open that camera/);
+  late(); await settle(); await settle();
+  assert.equal(p.streams.at(-1).track.stopped, true, 'the late telephoto stream was closed');
+  assert.equal(p.streams.filter((st) => !st.track.stopped).length, 1);
+});
+
+test('review (Sonnet 2): a switch waits for a scan that is reading; that scan leaves the shutter off', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera');
+  a.eval('cam.busy = true'); // a scan is reading the old lens
+  const switching = a.call('switchCamera', 'ultra');
+  await settle();
+  assert.equal(p.streams[0].track.stopped, false, 'the old lens stays on until the read is done');
+  a.eval('cam.busy = false');
+  a.advance(50);
+  await switching;
+  assert.equal(p.streams[0].track.stopped, true);
+  assert.equal(a.state().settings.camId, 'ultra');
+});
