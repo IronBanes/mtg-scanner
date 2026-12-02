@@ -16,6 +16,7 @@ wire. The feed gap, servo angles and sensor thresholds will need tuning on real 
 ![overview](renders/01_feeder_overview.png)
 ![card path, lid off](renders/02_card_path_lid_off.png)
 ![side](renders/03_side.png)
+![deck camera window, phone lifted off](renders/05_deck_camera_window.png)
 
 ## How it works
 
@@ -79,7 +80,7 @@ Until then the hardware can be tested by hand: show a black screen with white re
 | `hopper.stl` | 1 | any | Walls round the stack |
 | `hopper_gate_blade.stl` | 1 | any | Slides in a slot: shim or file it to set the 0.45 mm gap |
 | `stack_weight.stl` | 1 | any | Sits on top of the stack. Add coins or washers if feeding is weak |
-| `phone_deck.stl` | 1 | matte black | Holds the phone camera-down over the station, 66 mm up |
+| `phone_deck.stl` | 1 | matte black | Holds the phone camera-down over the station, 66 mm up. A 48 × 51 mm camera window under the phone's top end clears all three lenses; the phone covers it |
 | `stop_finger.stl` | 1 | any | Press-fits on a servo horn |
 | `sorter_flap.stl` | 1 | any | Press-fits on a servo horn |
 | `sensor_clip.stl` | 1 | black | Holds the two phototransistors against the screen; black so room light doesn't reach them |
