@@ -14,7 +14,7 @@ test('loads legacy data with default settings and persists only cards in use', (
     recent: [{ cardId: 'scanned' }],
     decks: [{ id: 'deck', name: 'My deck', cards: [{ cardId: 'decked', qty: 1, board: 'main' }] }],
   })) });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: false, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '', jig: false, jigCamId: '', jigCamLabel: '', guide: 92 });
   a.call('addTo', 'collection', 'owned', false, 2);
   a.flush();
   const data = JSON.parse(a.stored.get(storageKey));
@@ -2081,7 +2081,7 @@ test('renderCollection: filters pick the rows, a summary counts them, the text b
   const data = JSON.parse(a.stored.get(storageKey));
   assert.equal(data.schema, 2);
   assert.ok(!('filters' in data) && !('filters' in data.settings), 'no filter keys are saved');
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '', jig: false, jigCamId: '', jigCamLabel: '', guide: 92 });
   a.eval('collFilters.colors = []; collFilters.min = ""');
 });
 
@@ -3537,7 +3537,7 @@ test('Settings: Export backup records only on success, and the Last backup line 
 test('an old save without the backup keys loads with the defaults; no schema change', () => {
   const raw = JSON.stringify(saved({ collection: [{ cardId: 'sol-ring', qty: 12, added: 1 }] }));
   const a = app({ raw });
-  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '' });
+  assert.deepEqual(json(a.state().settings), { dest: 'none', sound: true, exact: true, searchOwned: false, tradeOnly: false, oldCards: false, alsoCollection: false, cond: 'NM', lang: 'en', backupAt: 0, backupSig: '', backupSnooze: 0, camId: '', camLabel: '', jig: false, jigCamId: '', jigCamLabel: '', guide: 92 });
   assert.equal(a.state().schema, 2);
   assert.equal(a.call('backupDue', NOW), true, 'an existing collection that was never backed up: due once, as intended');
   a.call('addTo', 'collection', 'sol-ring', false);
@@ -3856,4 +3856,137 @@ test('review (Sonnet 2): a switch waits for a scan that is reading; that scan le
   await switching;
   assert.equal(p.streams[0].track.stopped, true);
   assert.equal(a.state().settings.camId, 'ultra');
+});
+
+// ---------------------------------------------------------------- scan jig (release 24)
+test('calibAdvice: a lined-up card is OK; off-centre or off-size cards name the shim or spacer that fixes it', () => {
+  const a = app(), guide = { x: 100, y: 100, w: 630, h: 880 }; // 10 px per mm
+  const ok = json(a.call('calibAdvice', { ...guide }, guide));
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.lines, ['Ends ✓', 'Sides ✓', 'Height ✓']);
+  // 3 mm high in the picture (toward the chute, uphill) and 2 mm left
+  const off = json(a.call('calibAdvice', { x: 80, y: 70, w: 630, h: 880 }, guide));
+  assert.equal(off.ok, false);
+  assert.equal(off.lines[0], 'Card is 3 mm toward the chute: add 3 mm to both end shims');
+  assert.equal(off.lines[1], 'Card is 2 mm left: move the phone 2 mm left (side shim)');
+  assert.equal(a.call('calibAdvice', { x: 100, y: 130, w: 630, h: 880 }, guide).lines[0], 'Card is 3 mm toward the back wall: take 3 mm off both end shims');
+  // 104% of the guide: the phone is too low by about 0.04 × 66 mm
+  const big = json(a.call('calibAdvice', { x: 87, y: 82, w: 655, h: 915 }, guide));
+  assert.equal(big.lines[2], 'Card is 104% of the guide: add about 3 mm of spacers on each pillar');
+  assert.match(a.call('calibAdvice', { x: 113, y: 118, w: 605, h: 845 }, guide).lines[2], /96% of the guide: take off about 3 mm/);
+});
+
+test('guide size: the saved size sets the guide height; an unknown value falls back to Full', () => {
+  const a = app(), set = [];
+  a.element('#camera').style = { setProperty: (k, v) => set.push([k, v]) };
+  a.state().settings.guide = 50; a.call('applyGuide');
+  a.state().settings.guide = 33; a.call('applyGuide');
+  assert.deepEqual(set, [['--guide-h', '50%'], ['--guide-h', '92%']]);
+});
+
+test('jig mode: the first start picks the Auto lens and saves it apart from the hand-held lens, and starts auto-scan', async () => {
+  const p = phone(), a = camApp(p);
+  Object.assign(a.state().settings, { camId: 'ultra', camLabel: 'Back Ultra Wide Camera', jig: true });
+  await a.call('startCamera'); await settle();
+  assert.deepEqual(p.opened, ['default', 'triple'], 'no jig lens saved yet: the default opens, then the Auto lens');
+  assert.equal(a.state().settings.jigCamId, 'triple');
+  assert.equal(a.state().settings.camId, 'ultra', 'the hand-held choice is kept');
+  assert.equal(a.eval('cam.auto'), true, 'auto-scan starts with the camera in the jig');
+  // picking another lens in the jig is remembered for the jig only
+  await a.element('#camSelect').onchange({ target: { value: 'wide' } });
+  assert.equal(a.state().settings.jigCamId, 'wide');
+  assert.equal(a.state().settings.camId, 'ultra');
+  // out of the jig: back to the hand-held lens, and auto-scan isn't started by the toggle
+  a.call('stopAuto');
+  await a.call('setJig', false);
+  assert.equal(p.opened.at(-1), 'ultra');
+  assert.equal(a.eval('cam.auto'), false);
+  a.call('stopCamera');
+});
+
+test('jig mode: a card sliding into the guide counts as a gap, so a second copy of the same card is added', () => {
+  let level = 0;
+  const a = app({ pixels: (w, h) => new Uint8ClampedArray(w * h * 4).fill(level) });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280 });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  a.state().settings.jig = true;
+  a.eval('cam.auto = true; cam.stream = {}; cam.gap = false; cam.lastSeen = "sol-ring-oracle"');
+  a.call('watchMotion');
+  level = 5; a.advance(100); // a small change (light flicker, noise): not a new card
+  assert.equal(a.eval('cam.gap'), false);
+  level = 120; a.advance(100); // a card slides in
+  assert.equal(a.eval('cam.gap'), true);
+  assert.equal(a.eval('cam.lastSeen'), null, 'two fresh frames must agree on the new card');
+  a.eval('cam.auto = false'); a.flush();
+});
+
+test('jig mode: an unreadable name says glare only when the name box is blown out, else points at Calibrate', async () => {
+  for (const [fill, want] of [[255, /^Glare on the name/], [0, /tap Calibrate$/]]) {
+    const a = app({ pixels: (w, h) => new Uint8ClampedArray(w * h * 4).fill(fill),
+      mediaDevices: { getUserMedia: async () => ({ getVideoTracks: () => [] }) },
+      ocr: Array(12).fill('Spectral Shiver'), route: () => failure(404) });
+    Object.assign(a.state().settings, { exact: false, sound: false, jig: true });
+    Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280, play: async () => {} });
+    for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+    a.eval('getWorker = async () => ({ setParameters: async () => {}, recognize: async () => ({ data: { text: "Spectral Shiver" } }) })');
+    await a.call('startAuto');
+    try {
+      for (let f = 0; f < 3; f++) { if (f) a.advance(150); await new Promise((r) => setImmediate(r)); }
+      assert.match(a.element('#scanStatus').textContent, want);
+      assert.ok(a.element('#camera').classList.contains('glare'), 'red outline either way');
+    } finally { a.call('stopAuto'); a.flush(); }
+  }
+});
+
+test('review: the chute watcher ignores a lens change, and comes back when Jig is ticked again during auto-scan', async () => {
+  let level = 0;
+  const a = app({ pixels: (w, h) => new Uint8ClampedArray(w * h * 4).fill(level) });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280 });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  a.state().settings.jig = true;
+  a.eval('cam.auto = true; cam.stream = {}; cam.gap = false');
+  a.call('watchMotion');
+  a.eval('camSwitching = true'); level = 120; a.advance(100); // the new lens's first frames
+  a.eval('camSwitching = false; cam.switchedAt = Date.now()'); level = 60; a.advance(100); // just after: still settling
+  assert.equal(a.eval('cam.gap'), false, 'a lens change is not a new card');
+  // unticking Jig retires the watcher; ticking it again while auto-scan runs starts a new one
+  a.eval('cam.stream = null'); // no lens to restore in this test
+  await a.call('setJig', false); a.advance(100);
+  await a.call('setJig', true);
+  a.eval('cam.stream = {}; cam.switchedAt = 0');
+  a.advance(100); level = 200; a.advance(100);
+  assert.equal(a.eval('cam.gap'), true, 'the watcher runs again');
+  assert.equal(a.eval('cam.motionGen'), 2, 'one new watcher for the re-tick');
+  a.eval('cam.auto = false'); a.flush();
+});
+
+test('review (CodeRabbit): a read that began before a card slid in is dropped, so one fresh frame cannot add it', async () => {
+  const a = app({ mediaDevices: { getUserMedia: async () => ({ getVideoTracks: () => [] }) },
+    ocr: Array(4).fill('Sol Ring'), route: () => ok(card()) });
+  Object.assign(a.state().settings, { exact: false, sound: false });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280, play: async () => {} });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  // the card moves (the chute watcher fires) while the first read is under way
+  a.eval('identifyNearGuide = async () => ({ card: { ...(' + JSON.stringify(card()) + ') }, text: "Sol Ring" })');
+  a.eval('globalThis.reads = 0; const _id = identifyNearGuide; identifyNearGuide = async (...x) => { const r = await _id(...x); if (!reads++) { cam.moves++; cam.gap = true; cam.lastSeen = null; } return r; }');
+  await a.call('startAuto');
+  try {
+    for (let f = 0; f < 3 && !a.state().recent.length; f++) { if (f) a.advance(150); await new Promise((r) => setImmediate(r)); }
+    assert.equal(a.state().recent.length, 1);
+    // read 1 was under way when the card moved: dropped. Reads 2 and 3 are the two fresh frames that agree.
+    assert.equal(a.eval('reads'), 3, 'added on the second fresh frame, not on the stale one plus one');
+  } finally { a.call('stopAuto'); a.flush(); }
+});
+
+test('review (CodeRabbit): ticking Jig starts auto-scan only on the Scan tab in Multi', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  a.element('#view-scan').classList.remove('active');
+  await a.call('setJig', true);
+  assert.equal(a.eval('cam.auto'), false, 'not from another tab');
+  await a.call('setJig', false);
+  a.element('#view-scan').classList.add('active');
+  await a.call('setJig', true);
+  assert.equal(a.eval('cam.auto'), true);
+  a.call('stopCamera');
 });
