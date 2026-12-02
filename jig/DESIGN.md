@@ -17,7 +17,7 @@ This is the build-ready reference: what each part does, how to print it, the fit
 | Card well | 67 × 92 mm (sleeved cards are 66 × 91); holds a stack about 5 mm high |
 | Feed | The jig leans back 30°. A card laid on the chute slides onto the stack and stops on the back wall |
 | Light | Two 5 V COB LED strips in white boxes behind white diffuser panels, 64 mm either side of the card, lit 20–49 mm above it |
-| Adjustment | Height spacers −4 to +7 mm; centring shims 0–27 mm on each axis |
+| Adjustment | Height spacers −4 to +3 mm (0–7 mm of spacers); centring shims 0–27 mm on each axis |
 | Fasteners | None: printed pins, tenons and halving joints |
 | Size, assembled | About 150 mm wide, 265 mm deep, 160 mm tall |
 
@@ -64,8 +64,9 @@ if its corners lift. Each STL is already laid in its print orientation and centr
 | Chute rail → well guide | Inner faces flush at x = ±33.5 | | 0 | **File off any step**, or cards catch on it |
 | Light box → panel and pillar | | | 0.4 mm to the panel, 0.2 mm to the pillar and post | |
 
-These assume a printer that prints holes about 0.1–0.2 mm undersize, which is common. If yours runs tight, scale
-the **spacers, deck and stand** by 101 % in X and Y. Don't scale the base, so the card well stays 67 mm.
+These assume a printer that prints holes about 0.1–0.2 mm undersize, which is common. If yours runs tight, ream
+the individual holes (a 5.5 mm drill by hand). **Don't scale whole parts:** scaling the deck or stand moves the
+holes and pegs apart, and they no longer line up with the base's pins and sockets.
 
 ## 4. Assembly
 

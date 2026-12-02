@@ -453,6 +453,8 @@ def render_phone_view(folder):
     """What the phone sees: the LED boxes on, room lights dimmed, a camera at the lens with the 24 mm-equivalent
     field of view (34.6 mm 4:3 'sensor' long side), portrait 3:4 like the app's viewfinder."""
     sc = bpy.context.scene
+    for o in [o for o in bpy.data.objects if o.name.startswith(('LED light', 'Cam_phone'))]:
+        bpy.data.objects.remove(o, do_unlink=True)   # left over from an older run
     tilt = bpy.data.objects['Tilt']
     d = bpy.data.cameras.new('Cam_phone')
     d.lens, d.sensor_fit, d.sensor_width = 24.0, 'AUTO', 34.6
@@ -489,8 +491,10 @@ def render_phone_view(folder):
         bpy.data.objects[n].hide_render = v
     bg.default_value = old_bg
     sc.render.resolution_x, sc.render.resolution_y = rx, ry
-    for lo in lights:
-        lo.hide_render = True
+    for o in [cam] + lights:   # remove the temporary camera and lights, so a later call starts clean
+        data = o.data
+        bpy.data.objects.remove(o, do_unlink=True)
+        (bpy.data.cameras if o is cam else bpy.data.lights).remove(data)
     bpy.data.collections['Print kits (layout)'].hide_render = True
 
 

@@ -15,7 +15,8 @@ again before ordering.
 | 1 | **Matte black PLA**, 1.75 mm, 1 kg: Polymaker Panchroma Matte PLA (formerly PolyTerra), Charcoal Black | 1 spool | about 400 g (all the non-white parts) | $18.99 | page | [shop.polymaker.com](https://shop.polymaker.com/products/matte-pla) |
 | 2 | **White PLA**, 1.75 mm, 1 kg: Elegoo PLA, White | 1 spool | about 50 g (diffusers, light boxes) | $13.99 | page (price is "from"; White is listed) | [us.elegoo.com](https://us.elegoo.com/products/pla-filament-1-75mm-colored-1kg) |
 | 3 | **LED strip**: SuperLightingLED 90CRI DC5V USB 320 chips/m FCOB strip. Choose 8 mm, **Natural White (4000K)**, **USB connector**, **1 m**, **IP20** | 1 | two 75 mm pieces | $5.98 ($3.98 + $2.00 for the USB plug) | page | [superlightingled.com](https://www.superlightingled.com/90cri-dc5v-usb-320-chipsm-high-density-flexible-fcob-led-light-strip-p-3969.html) |
-| 4 | **Strip-to-wire connectors**, 8 mm 2-pin, solderless, with wire: HitLights CON-8S-TB-SW-12PK | 1 pack of 12 | 2 | $7.99 | page | [hitlights.com](https://hitlights.com/products/2pin-8mm-connector-12pk) |
+| 4 | **Strip-to-wire connectors**, 8 mm 2-pin, solderless, screw terminals (no leads included): HitLights CON-8S-TB-SW-12PK | 1 pack of 12 | 2 | $7.99 | page | [hitlights.com](https://hitlights.com/products/2pin-8mm-connector-12pk) |
+| 4a | **Hook-up wire**, 20 AWG stranded, 2-conductor red/black: Armacost Lighting 570202 flat ribbon, 24 ft (HitLights recommends 18–20 AWG stranded for these terminals) | 1 roll | about 40 cm | $10.15 | search | [homedepot.com](https://homedepot.com/p/Armacost-Lighting-24-ft-8-m-20-AWAG-2C-Red-Black-Flat-Ribbon-Cable-570202/315030762) |
 | 5 | **Rubber feet**: 3M Bumpon SJ5302, clear, 7.9 mm dome | 1 pack of 80 | 4 to 8 | $10.29 | search (page has a bot check) | [zoro.com](https://www.zoro.com/3m-bumper-self-adhesive-0085-in-h-sj5302/i/G0443161/) |
 | 6 | **USB power**: any 5 V USB-A charger or power bank, 0.5 A or more | 1 | the strip draws about 0.25 A (0.15 m × 8 W/m = 1.2 W) | $0: use one you have | n/a | n/a |
 
@@ -32,7 +33,7 @@ these usually sell for about $8–13 on Amazon, but look on the listing before y
 Whichever you buy, check the strip's width (8 mm for the item 4 connectors; 10 mm needs 10 mm connectors) and that
 it has cut marks about every 25 mm (see below).
 
-**Total for the needed items: $57.24**, plus shipping. SuperLightingLED ships from overseas, with free shipping
+**Total for the needed items: $67.39**, plus shipping. SuperLightingLED ships from overseas, with free shipping
 only over $299, so its shipping can cost more than the strip.
 
 ## Optional
@@ -42,7 +43,7 @@ only over $299, so its shipping can cost more than the strip.
 | 7 | **USB inline dimmer**, 5 V rotary, single colour | Turns the LEDs down if the card looks washed out | $19.99 | page | [neonific.com](https://neonific.com/products/usb-led-dimmer-5v-brightness-control-switch-for-led-strips) |
 | 8 | **WAGO 221-413 lever nuts**, 3-wire, 10 pack (two needed: one for +, one for −) | Joins the two strip pigtails (+ to +, − to −) without soldering. Twisting and taping, or soldering with heat-shrink, also works | about $5–6 | search | [homedepot.com](https://www.homedepot.com/p/WAGO-221-413-996-010-3-Wire-Lever-Nut-10-Pack-60338741/318072979) |
 
-**Total with the optional items: about $83**, plus shipping.
+**Total with the optional items: about $93**, plus shipping.
 
 ## Not needed
 
@@ -50,8 +51,7 @@ only over $299, so its shipping can cost more than the strip.
   sheet cut to 91 × 51 mm also fits the 1.6 mm grooves, if you'd rather.
 - **Screws, magnets, heat-set inserts**: none. The parts are located by printed pins (Ø5), square tenons and
   halving joints, and gravity holds the phone and deck in place.
-- **Extra wire**: the strip-to-wire connectors come with their own leads, long enough to reach from one light box
-  to the other under the deck.
+- **Other wire**: item 4a covers both connector leads and the join under the deck (about 40 cm in all).
 
 ## Check before you cut the LED strip
 

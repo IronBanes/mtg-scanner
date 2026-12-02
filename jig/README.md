@@ -80,7 +80,8 @@ Everything fits a 220 × 220 mm bed.
 - Chute tenons: 4.0 mm in 4.4 mm mortises.
 - Diffuser panels: 1.2 mm in 1.6 mm grooves.
 
-If your printer runs tight, scale the spacers and deck by 101 % in XY. Don't scale the base. The rail-to-wall joint
+If your printer runs tight, ream the holes with a 5.5 mm drill by hand. Don't scale whole parts: that moves the
+holes off the pins. The rail-to-wall joint
 at the chute lip must be flush: file off any step there, or cards catch on it.
 
 ## Assembly
@@ -162,7 +163,8 @@ shims are for.
 2. **Height.** With the card centred, check it against the guide outline.
    - Card **bigger** than the guide: the phone is too low. Add spacers (1 mm is about 1.5 % of the size).
    - Card **smaller** than the guide: take spacers away (4 → 2 + 1, and so on).
-   - Use the same stack on all four pillars. Range: 0–11 mm of spacers, so −4 to +7 mm from nominal.
+   - Use the same stack on all four pillars. Range: 0–7 mm of spacers (the kit has four each of 1, 2 and 4 mm), so −4 to +3 mm from nominal. More than
+     7 mm leaves too little of the 9 mm pins in the deck.
 3. Scan a few cards in Multi. The name should read first time, with no red "glare" outline.
 
 ## If Auto won't focus
