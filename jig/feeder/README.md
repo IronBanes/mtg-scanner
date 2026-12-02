@@ -6,43 +6,91 @@ Load up to about 100 unsleeved cards into the hopper and press start. The feeder
 3. waits for the app to read it;
 4. drops it into the **GOOD** bin, or the **PROBLEM** bin if the app couldn't identify it.
 
-**Status: a design demo, not a tested build.** The model, STLs and firmware are complete enough to print and
-wire. The feed gap, servo angles and sensor thresholds will need tuning on real parts. The app also needs a
-**Feeder mode**, which doesn't exist yet (see "What the app needs").
-
-- Model: `mtg_scan_feeder.blend`, rebuilt by `build_feeder.py`. It reuses the helpers in `../build_jig.py`.
-- STLs: `stl/`. Renders: `renders/`. Firmware: `firmware/feeder/feeder.ino` (ESP32, Arduino).
+**Status: a design demo, not a tested build.** The design passes its own mechanical check (below), and the STLs
+and firmware are complete enough to print and wire. The feed gap, servo angles and sensor thresholds will still
+need tuning on real parts. The app also needs a **Feeder mode**, which doesn't exist yet (see "What the app needs").
 
 ![overview](renders/01_feeder_overview.png)
 ![card path, lid off](renders/02_card_path_lid_off.png)
 ![side](renders/03_side.png)
+![drive train: shafts, bearings, pulleys, belts, couplers, motors](renders/04_drive_train.png)
 ![deck camera window, phone lifted off](renders/05_deck_camera_window.png)
+
+## One source of truth
+
+Every dimension lives in **`layout.py`**. Nothing else holds a number:
+
+| File | Made from layout.py by | What it is |
+|---|---|---|
+| `SCHEMATIC.svg` | `make_docs.py` | The schematic: side, top and three shaft cross-sections, the station and sorter close-ups, what holds each moving part, the sequence, wiring, parts list and check results. Every shape is a true cut through the parts |
+| `firmware/feeder/layout.h` | `make_docs.py` | Pins, distances and servo settings for the firmware |
+| `mtg_scan_feeder.blend`, `stl/`, `renders/` | `build_feeder.py` (in Blender) | The 3D model and the print files |
+| (pass / fail) | `check_layout.py` | The mechanical check |
+
+So the schematic, the model and the firmware can't drift apart. Don't edit `SCHEMATIC.svg` or `layout.h` by hand.
+
+### The mechanical check
+
+`python jig/feeder/check_layout.py` (needs numpy) checks:
+
+| Rule | What it checks |
+|---|---|
+| overlap | No two parts share material (sampled every 0.4 mm or finer) |
+| spin | Everything that turns clears every fixed part by 0.5 mm; only its own bearings touch it |
+| swing | The stop finger and the sorter flap clear everything over their whole travel |
+| shafts | Each shaft runs through both walls in two 625ZZ bearings, press-fitted in pockets and seated on shoulders that clear the inner ring, with a collar on each end. Its wheels sit on its axis with a 5 mm bore. A drive shaft reaches its motor through a coupler with at least 10 mm of grip on the shaft and 6 mm on the motor's shaft, coaxial, not touching inside |
+| mounts | Each motor sits flat on its bracket and each bracket flat on the wall; every bolt passes through both parts |
+| belts | Nothing but the shafts passes through a belt loop (otherwise the belt couldn't be fitted); belt and tyre stretch is 4–12 % |
+| card path | The path over the belts is clear with the finger down; the gate gap, measured from the blade's actual edge, passes one card and not two; the finger stands up to stop the card and drops under the bed; the sensor sees the card at the finger; the flap catches the card in both positions |
+| grounded | Every part touches something that leads to the table (nothing floats) |
+| printable | Every printed part fits a 220 × 220 × 250 printer |
+| up to date | `SCHEMATIC.svg` and `layout.h` were generated from this exact `layout.py` |
+
+CI runs it on every push and pull request. It was also tested by breaking the design on purpose. It caught each
+fault: a shaft cut too short for the coupler, a motor 1.5 mm off axis, a missing bearing pocket, a pulley off
+its shaft, a pulley rubbing a wall, a gate blade 0.3 mm high, and a bracket 2 mm off the wall.
 
 ## How it works
 
-**[SCHEMATIC.svg](SCHEMATIC.svg)** labels every part, the card path and the wiring. In the renders, **blue** marks the
-moving parts: the sorter flap, the stop finger and their two servos.
+See **[SCHEMATIC.svg](SCHEMATIC.svg)**. The card travels along +x:
 
 ```
- hopper ──feed roller──► belts ──► scan station (stop finger) ──► sorter flap ─┬─► GOOD bin (near)
- (100 cards, weighted)   2 O-rings   phone 66 mm above, LEDs       SG90 servo   └─► PROBLEM bin (far)
+ hopper ──feed roller──► 2 O-ring belts ──► stop finger (phone 66 mm above) ──► sorter flap ─┬─► GOOD bin (near)
+ (100 cards, weighted)   M1                 M2               SV1                SV2          └─► PROBLEM bin (far)
 ```
 
-- **Hopper.** The stack sits on the bed with a printed weight on top. A rubber feed roller under the stack
-  pushes the bottom card forward under a **gate blade** that leaves a 0.45 mm gap: room for one unsleeved card
-  (about 0.3 mm), not two.
-- **Conveyor.** Two O-ring belts (one under each long edge of the card) carry it to the scan station. The
-  firmware stops the feed roller as soon as the belts have the card, so it can't pull a second one.
-- **Scan station.** A servo **stop finger** holds the card centred under the phone. The phone sits camera-down
-  66 mm above the card: the same height, lens (Auto) and lighting as the scan jig. A TCRT5000 IR sensor under
-  the bed sees when a card has arrived.
-- **Sorter.** Past the station there are two bins with a wall between them. A servo flap is hinged on top of that
-  wall:
-  - flap **up**: it stands on the wall. The card tips off the end of the belts and drops into the near bin,
-    **GOOD**; the raised flap stops it going any further;
-  - flap **down** (a 25° ramp from the belt end down over the wall): the card slides over the wall into the far
-    bin, **PROBLEM**.
-- **Controller.** An ESP32 runs both steppers (28BYJ-48 on ULN2003 boards), both servos and the sensors.
+- **Hopper.** The stack sits on the bed with a printed weight on top. The feed roller's two O-ring tyres stand
+  0.3 mm above the floor right at the gate. They push the bottom card out under the **gate blade**, which leaves
+  0.45 mm over the tyres: room for one card (0.31 mm), not two.
+- **Same speed.** The tyres and the belts are both 15.5 mm in radius at their surface, and both motors step at the
+  same rate. So the roller and the belts move the card together at about 20 mm/s, and nothing pulls against the
+  stack. The roller keeps pushing until the card is fully out of the hopper (67 mm), then stops.
+- **Belts.** Two 85 × 3 O-rings run on 4 printed pulleys on two shafts, 100 mm apart. The head (drive) shaft,
+  nearest the sorter, pulls the top run.
+- **Stop finger.** An SG90 turns a 55 mm lever. UP, its blade stands 6 mm above the bed and stops the card
+  centred under the camera. 8° DOWN, the blade drops 1.6 mm below the bed.
+- **Card sensor.** A TCRT5000 looks up through a window just before the finger. It sees the card only once the
+  card is within about 8 mm of the finger. The belts then run 14 mm more, so the card squares up on the finger.
+- **Sorter.** A flap on an SG90 is hinged over the divider between the two bins:
+  - at 25° it is a ramp from just past the end of the bed down over the divider, so the card goes into the far bin:
+    **PROBLEM**;
+  - at 90° it is a wall, so the card drops off the end of the bed into the near bin: **GOOD**.
+
+### What holds each moving part
+
+All three shafts are 5 mm steel. Each turns in two **625ZZ** bearings, pressed into pockets in the two frame
+walls. Each bearing sits on a shoulder that holds its outer ring and clears its inner ring. A **shaft collar** on
+each end, against the inner ring, stops the shaft sliding.
+
+- **Feed roller shaft** (130 mm): carries the roller and its two tyres. Its +y end goes into a **5-to-5 mm
+  flexible coupler**: 12.5 mm on the shaft, 6.5 mm on the 28BYJ-48's flatted shaft. Motor **M1** bolts to a
+  printed bracket (2 × M3), which bolts to the outside of the wall (4 × M3).
+- **Belt idler shaft** (117 mm): carries two pulleys; the belts turn it.
+- **Belt drive shaft** (130 mm): two pulleys, coupled to **M2** the same way as M1.
+- **Stop finger:** a lever screwed to the SG90's horn. The servo passes through a plate under the bed and is held
+  by its two tab screws.
+- **Sorter flap:** its 8 mm hub turns in a 9 mm hole in the +y wall. The SG90's round horn is screwed to the end
+  of the hub there. The −y end turns on the plain shank of an M3 screw through the −y wall.
 
 ### How the phone and the feeder talk
 
@@ -58,7 +106,9 @@ and two phototransistors in a clip on the phone deck read them.
 | dark | lit | **PROBLEM**: no match, glare, or nothing read within the time limit |
 
 The app holds GOOD or PROBLEM until the card has left the view, then shows READY again. If nothing arrives
-within 12 s, the firmware counts the card as a PROBLEM, so a stuck app never jams the run.
+within 12 s, the firmware counts the card as a PROBLEM, so a stuck app never jams the run. OLED screens dim by
+flickering, so each light sensor gets a 1 µF capacitor across its 10 kΩ resistor. The firmware also averages
+its readings and never waits more than 1 s for a steady signal.
 
 ## What the app needs (follow-up, not done)
 
@@ -73,81 +123,118 @@ Until then the hardware can be tested by hand: show a black screen with white re
 
 ## Parts
 
-| STL | Qty | Colour | Notes |
-|---|---|---|---|
-| `feeder_base_a.stl` | 1 | matte black | The bed: hopper floor, belt slots, station, pillars. Fits 220 × 220 |
-| `feeder_sorter_b.stl` | 1 | any | Bolts on after the station: flap hinge, two bins and the divider |
-| `hopper.stl` | 1 | any | Walls round the stack |
-| `hopper_gate_blade.stl` | 1 | any | Slides in a slot: shim or file it to set the 0.45 mm gap |
-| `stack_weight.stl` | 1 | any | Sits on top of the stack. Add coins or washers if feeding is weak |
-| `phone_deck.stl` | 1 | matte black | Holds the phone camera-down over the station, 66 mm up. A 48 × 51 mm camera window under the phone's top end clears all three lenses; the phone covers it |
-| `stop_finger.stl` | 1 | any | Press-fits on a servo horn |
-| `sorter_flap.stl` | 1 | any | Press-fits on a servo horn |
-| `sensor_clip.stl` | 1 | black | Holds the two phototransistors against the screen; black so room light doesn't reach them |
-| `light_box_n.stl` | 2 | white | The jig's LED boxes, one each side of the station |
+Printed: PLA, 0.2 mm layers, 3 walls, 15–20 % infill, **no supports**. Each STL is already turned to its print
+orientation.
 
-Print settings as for the jig ([../DESIGN.md](../DESIGN.md)): PLA, 0.2 mm layers, 3 walls, 15–20 % infill, no
-supports.
+| STL | Qty | Notes |
+|---|---|---|
+| `base_plate.stl` | 1 | Matte black. 4 pegs locate the frame; 4 pillars with pins carry the deck |
+| `feeder_frame.stl` | 1 | Matte black. The bed, the hopper floor and both walls with the 6 bearing pockets. It prints upside down (bed face down); the pockets are teardrops, so they need no supports. Test a bearing in a pocket first: ream it if it's tight |
+| `hopper.stl` | 1 | Pegs into the bed; grooves hold the blade |
+| `gate_blade.stl` | 1 | Paper shims under its hanger raise it; filing the edge lowers it |
+| `stack_weight.stl` | 1 | Add coins if feeding is weak |
+| `feed_roller.stl` | 1 | Two O-ring grooves |
+| `pulley_x4.stl` | 4 | |
+| `motor_bracket_x2.stl` | 2 | Prints standing on its face plate |
+| `stop_finger.stl` | 1 | Screws to the servo horn |
+| `phone_deck.stl` | 1 | Matte black. A 48 × 51 mm camera window under the phone's top end clears all three lenses |
+| `sensor_clip.stl` | 1 | Black, so room light doesn't reach the light sensors |
+| `light_box_x2.stl` | 2 | White: the jig's LED boxes |
+| `feeder_sorter.stl` | 1 | Matte black. The bins, the divider and the flap servo plate |
+| `sorter_flap.stl` | 1 | |
 
-## Electronics
-
-Prices are typical, **not checked** for this demo (look them up before you order). All 5 V, no mains wiring.
+Bought (prices are typical, **not checked**: look them up before you order):
 
 | Item | Qty | Typical price |
 |---|---|---|
 | ESP32 DevKit V1 (38-pin) | 1 | $6–10 |
-| 28BYJ-48 5 V stepper + ULN2003 driver board | 2 | $8–12 for a 5-pack |
-| SG90 micro servo | 2 | $8–10 for a 5–10 pack |
-| TCRT5000 IR reflective sensor module | 1 | $5–8 for a 5–10 pack |
-| Phototransistor (e.g. PT334-6C or TEPT5600) + 10 kΩ resistor | 2 | $5 for a pack |
-| O-rings, Ø50–60 × 2–3 mm, nitrile (belts; size them to the pulleys) | 2 + spares | $8 for an assortment |
-| Rubber feed tyre or O-ring for the roller | 1 | (from the assortment) |
+| 28BYJ-48 5 V stepper + ULN2003 board | 2 | $8–12 for a 5-pack |
+| SG90 micro servo (with horns and screws) | 2 | $8–10 for a 5–10 pack |
+| 625ZZ bearing (5 × 16 × 5) | 6 | $6–8 for 10 |
+| 5 mm steel rod, cut to 130, 117 and 130 mm | 1 rod | $5–8 for 300 mm |
+| 5 mm shaft collar with set screw | 6 | $6–8 for 10 |
+| 5-to-5 mm flexible coupler, 19 × 25 | 2 | $6–8 for 2–4 |
+| O-ring 85 × 3 mm NBR (belts) and 26 × 3 mm (tyres) | 2 + 2 | $8 for an assortment |
+| M3 × 12 bolt + nut (brackets) | 8 | $8 for an M3 kit |
+| M3 × 8 screw + nut (motor ears, sensor) | 5 | (same kit) |
+| M3 × 10 screw (flap pivot) | 1 | (same kit) |
+| TCRT5000 IR sensor module | 1 | $5–8 for 5–10 |
+| Phototransistor (PT334-6C or TEPT5600) + 10 kΩ + 1 µF | 2 each | $5 |
 | Piezo buzzer (optional) | 1 | $1 |
-| 5 V 3 A USB-C or barrel supply, and a breadboard or perfboard with jumper wires | 1 | $10–15 |
-| LED strip for the light boxes | as in the jig's [BOM.md](../BOM.md) | |
+| 5 V 3 A supply, jumper wires | 1 | $10–15 |
+| LED strip parts | as in the jig's [BOM.md](../BOM.md) | |
 
-About **$50–70** for the electronics, plus the jig's LED parts and filament.
+About **$80–110** in all, plus the jig's LED parts and filament.
 
-### Wiring
+## Assembly
+
+1. **Bearings.** Press a 625ZZ into each of the 6 wall pockets from outside, until it sits on the shoulder.
+2. **Shafts.** Put the O-rings on the pulleys first: once the shafts are in, the belts can't be fitted. Then slide
+   each shaft in through one bearing, thread on its pulleys or roller in order, and push it out through the other
+   bearing. Set the wheels' screws (or glue them) at the positions in the schematic. Fit a collar on each end
+   against the bearing's inner ring, leaving the shaft free to turn with no end play.
+3. **Motors.** Bolt each 28BYJ-48 to its bracket (ears on the outside), put a coupler on its shaft (set screw on
+   the flat), then bolt the bracket to the +y wall with the coupler sliding onto the shaft. Tighten the coupler last.
+4. **Finger and sensor.** Push the stop servo through the plate under the bed, screw its tabs, and fit the finger
+   on the horn with the blade UP. Screw the TCRT5000 board to its post, sensor looking up through its window.
+5. **Frame onto the base plate** (4 pegs), **hopper** onto the bed (2 pegs), **blade** into its grooves.
+6. **Sorter.** Fit the flap: its hub goes through the +y wall hole, then the M3 pivot screw goes through the −y
+   wall into the hub. Screw the round horn to the hub end, push the servo's spline into it, and screw the servo's
+   tabs to its plate. Butt the sorter against the base plate.
+7. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
+
+## Wiring
 
 | ESP32 pin | Goes to |
 |---|---|
-| 13, 12, 14, 27 | ULN2003 #1 IN1–IN4 (feed roller) |
-| 26, 25, 33, 32 | ULN2003 #2 IN1–IN4 (belts) |
-| 18 | Stop finger servo signal |
-| 19 | Sorter flap servo signal |
+| 13, 12, 14, 27 | ULN2003 #1 IN1–IN4 (M1, feed roller) |
+| 26, 25, 33, 32 | ULN2003 #2 IN1–IN4 (M2, belts) |
+| 18 | SV1 stop-finger servo signal |
+| 19 | SV2 flap servo signal |
 | 34 | TCRT5000 A0 |
-| 35 | GOOD phototransistor (emitter to GND via 10 kΩ, read at the emitter) |
+| 35 | GOOD phototransistor (emitter to GND via 10 kΩ ‖ 1 µF, read at the emitter) |
 | 36 (VP) | PROBLEM phototransistor (same) |
 | 23 | Piezo + (optional) |
 | 0 (BOOT button) | Start / stop |
 
 Power the steppers and servos from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
-grounds. The phototransistor collectors go to 3.3 V (the ESP32's pins aren't 5 V tolerant).
+grounds. The phototransistor collectors go to 3.3 V (the ESP32's pins aren't 5 V tolerant). The motor cables enter
+the frame through the notch at the bottom of the +y wall. The ESP32 and the driver boards sit on the base plate
+under the belts.
 
 ## Running it
 
 1. Flash `firmware/feeder/feeder.ino` with the Arduino IDE (ESP32 core 3.x, library **ESP32Servo**).
+   `layout.h` must be in the same folder.
 2. Put the phone on the deck and the app in Feeder mode, showing READY.
 3. Load the hopper face-up, name end toward the station, and put the weight on top.
 4. Press **BOOT**. It calibrates the sensors (station empty, patches lit), beeps once, and starts.
-5. It stops with two beeps when the hopper is empty, and prints the totals on the serial monitor (115200).
-   Three beeps means the app wasn't READY.
+5. It stops with two beeps when no card reaches the finger (hopper empty or jammed), and prints the totals on the
+   serial monitor (115200). Three beeps means the app wasn't READY.
+
+First-run checks:
+- if a motor turns backwards, set its `FEED_DIR` or `BELT_DIR` to −1 in `layout.py` and re-run `make_docs.py`;
+- the finger should stand up at `STOP_UP_US` and drop at `STOP_DOWN_US`. If the servo was mounted the other way,
+  swap them;
+- mount the flap's horn so that `write(25)` gives the ramp and `write(90)` the wall.
 
 ## Limits and what to tune
 
-- **Unsleeved cards only.** Sleeves are about 0.5 mm thick and slippery: they need a bigger gate gap and a
-  grippier roller. Change `GATE` in `build_feeder.py` or file the blade.
-- **Double feeds** are the main risk. If two cards come through, lower the gap a little or add weight. Curled
+- **Unsleeved cards only.** Sleeves are about 0.5 mm thick and slippery: they need a bigger `GATE` and grippier tyres.
+- **Double feeds** are the main risk. If two cards come through, lower the blade a little or add weight. Curled
   cards double-feed more: flatten them first.
 - **Foils** curl and shine: expect more PROBLEM cards.
-- Throughput is about 4–6 s per card, mostly the app's reading time: a 100-card run takes 7–10 minutes.
-- Tune in `feeder.ino`: `STOP_UP`/`STOP_DOWN`, `FLAP_GOOD`/`FLAP_PROBLEM` (servo angles), `STEP_US` (speed),
-  `SETTLE_MS`, `RESULT_TIMEOUT_MS`.
+- About 13 s a card (5 s feeding, about 3 s for the app to read, 5 s ejecting): a 100-card run takes about
+  20–25 minutes.
+- Speed: `STEP_US` in `layout.py`. The 28BYJ-48 tops out at about 15 RPM, so for more speed use bigger wheels
+  (`HUB_R`), which also raises the bed.
 
-## Rebuilding the model
+## Changing the design
 
-In Blender's Python console:
+1. Edit `layout.py`.
+2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg` and `layout.h` only if the
+   design passes. Fix anything it reports.
+3. In Blender's Python console:
 
 ```python
 g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}

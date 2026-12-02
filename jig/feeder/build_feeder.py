@@ -1,35 +1,164 @@
-"""Auto-feeder and sorter for the MTG Scanner jig: a concept demo, modelled in Blender (mm).
+"""Auto-feeder and sorter for the MTG Scanner jig: builds the Blender model (mm) from layout.py.
 
 Run inside Blender:
-    g = {"__name__": "feeder"}; exec(open(r"<repo>/jig/feeder/build_feeder.py").read(), g)
-    g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders"); g["export_stls"](r"<repo>/jig/feeder/stl")
+    g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}
+    exec(open(r"<repo>/jig/feeder/build_feeder.py").read(), g)
+    g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders")
+    g["export_stls"](r"<repo>/jig/feeder/stl")
 
-Card path, along +X: hopper (100 cards, bottom feed) -> two-belt conveyor -> scan station under the phone (a servo
-finger stops the card there) -> sorter flap -> GOOD bin (flap up: the card tips off the belts into the near bin)
-or PROBLEM bin (flap down as a ramp: the card slides over the divider into the far bin).
-World frame: z = 0 is the table; the card bed is at z = BED; the station centre is x = y = 0. The card travels
-sideways (along its 63 mm width), so its 88 mm length lies along Y, which is the phone's long axis.
-
-Parts made of several boxes are joined, not booleaned. Slicers merge overlapping shells in one object, but run
-"repair" on the STL if your slicer complains.
+There are no dimensions in this file. Every part is made from the shapes listed in layout.py (adds joined, holes cut
+with an exact boolean), so the model, the STLs, SCHEMATIC.svg and the mechanical check (check_layout.py) all describe
+the same machine. To change the design, edit layout.py, run make_docs.py (it checks it), then build() again.
 """
-import bpy, math, os
-from mathutils import Matrix, Vector
+import bpy, bmesh, math, os, sys
+from mathutils import Matrix
 
-_here = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else None
+_here = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.path.join(JIG_DIR, 'feeder')  # noqa: F821
 H = {}
-exec(open(os.path.join(os.path.dirname(_here) if _here else JIG_DIR, 'build_jig.py'), encoding='utf-8').read(), H)  # noqa: F821
-box, cyl, join, mat, setmat, _coll, _move = H['box'], H['cyl'], H['join'], H['mat'], H['setmat'], H['_coll'], H['_move']
-snapshot = H['snapshot']
+exec(open(os.path.join(os.path.dirname(_here), 'build_jig.py'), encoding='utf-8').read(), H)
+_coll, _move, mat, setmat, snapshot = H['_coll'], H['_move'], H['mat'], H['setmat'], H['snapshot']
+if _here not in sys.path:
+    sys.path.insert(0, _here)
+import importlib  # noqa: E402
+import layout as L  # noqa: E402
+importlib.reload(L)
 
-BED = 75.0            # card bed (top of the deck plate); belts stand 0.5 mm proud. High, so the bins below the
-                      # flap hold 100 cards
-CARD = (63.0, 88.0)   # unsleeved card, X x Y in the machine
-LENS_H = 66.0         # lens above the card, as in the jig
-GATE = 0.45           # hopper exit gap: more than one card (0.31), less than two (0.62)
-FLAP_DOWN = 25.0      # PROBLEM: the flap lies as a ramp this steep, from the belt end down over the divider
-FLAP_L = 76.0         # flap length: hinge on the divider top to just past the belt end
-HINGE = (126.0, 42.0) # flap hinge (x, z): on top of the divider. GOOD: the flap stands up here as a wall
+MATS = dict(black=((0.02, 0.02, 0.022), 0.85), grey=((0.35, 0.35, 0.37), 0.7), blue=((0.1, 0.25, 0.55), 0.6),
+            green=((0.1, 0.5, 0.2), 0.6), red=((0.7, 0.1, 0.08), 0.6), white=((0.9, 0.9, 0.88), 0.6),
+            rubber=((0.03, 0.03, 0.03), 0.9), belt=((0.25, 0.12, 0.04), 0.9), metal=((0.6, 0.6, 0.62), 0.3),
+            pcb=((0.05, 0.3, 0.12), 0.5), motor=((0.75, 0.75, 0.78), 0.4), servo=((0.1, 0.2, 0.7), 0.5),
+            phone=((0.05, 0.07, 0.12), 0.5), screen=((0.01, 0.01, 0.01), 0.1), card=((0.55, 0.15, 0.08), 0.5),
+            cardb=((0.25, 0.15, 0.08), 0.6))
+
+# print orientation for each STL: rotation about an axis, applied before it is laid on the plate
+PRINT_ROT = {'feeder_frame.stl': ('X', 180),        # bed face down: everything under the bed grows upward
+             'motor_bracket_x2.stl': ('X', -90),    # standing on its face plate
+             'stop_finger.stl': ('Y', 90),          # on the blade's back face
+             'pulley_x4.stl': ('X', 90), 'feed_roller.stl': ('X', 90),
+             'gate_blade.stl': ('Y', 90), 'sorter_flap.stl': ('X', 0)}
+
+
+# ------------------------------------------------------------------------------------------ meshes
+def _prism(name, ax, pts, t0, t1):
+    """Extrude a polygon pts (in the plane square to axis ax) from t0 to t1 along ax."""
+    def P(u, v, t):
+        return (t, u, v) if ax == 'x' else (u, t, v) if ax == 'y' else (u, v, t)
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    a = [bm.verts.new(P(u, v, t0)) for u, v in pts]
+    b = [bm.verts.new(P(u, v, t1)) for u, v in pts]
+    bm.faces.new(a[::-1])
+    bm.faces.new(b)
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((a[i], a[j], b[j], b[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def _circle(a, b, r, n=48):
+    return [(a + r * math.cos(2 * math.pi * i / n), b + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+def _torus(name, x, z, y, R, r, a0, a1):
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    full = a1 - a0 >= 360
+    nu = max(8, int((a1 - a0) / 7.5))
+    nv = 16
+    rings = []
+    for i in range(nu + (0 if full else 1)):
+        a = math.radians(a0 + (a1 - a0) * i / nu)
+        ca, sa = math.cos(a), math.sin(a)
+        ring = []
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            rr = R + r * math.cos(b)
+            ring.append(bm.verts.new((x + rr * ca, y + r * math.sin(b), z + rr * sa)))
+        rings.append(ring)
+    m = len(rings)
+    for i in range(m if full else m - 1):
+        p, q = rings[i], rings[(i + 1) % m]
+        for j in range(nv):
+            k = (j + 1) % nv
+            bm.faces.new((p[j], p[k], q[k], q[j]))
+    if not full:
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def prim_mesh(name, p):
+    k = p[0]
+    if k == 'box':
+        _, x0, x1, y0, y1, z0, z1 = p
+        return _prism(name, 'z', [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1)
+    if k == 'cyl':
+        _, ax, a, b, r, t0, t1 = p
+        n = 48 if r > 4 else 24
+        return _prism(name, ax, _circle(a, b, r, n), t0, t1)
+    if k == 'tear':
+        _, x, z, r, y0, y1 = p
+        pts = [(x + r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a))) for a in range(-45, 226, 9)]
+        pts.append((x, z - r * math.sqrt(2)))
+        return _prism(name, 'y', pts, y0, y1)
+    if k == 'torus':
+        _, x, z, y, R, r, a0, a1 = p
+        return _torus(name, x, z, y, R, r, a0, a1)
+    raise ValueError(k)
+
+
+def make_part(p, coll):
+    objs = []
+    for i, q in enumerate(p['add']):
+        o = bpy.data.objects.new('%s.%d' % (p['name'], i), prim_mesh(p['name'], q))
+        coll.objects.link(o)
+        objs.append(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    o = objs[0]
+    o.name = p['name']
+    o.data.name = p['name']
+    if p['sub']:
+        cutters = []
+        for i, q in enumerate(p['sub']):
+            c = bpy.data.objects.new('cut', prim_mesh('cut', q))
+            coll.objects.link(c)
+            cutters.append(c)
+        # one boolean against all the cutters joined: much faster than one per hole
+        bpy.ops.object.select_all(action='DESELECT')
+        for c in cutters:
+            c.select_set(True)
+        bpy.context.view_layer.objects.active = cutters[0]
+        if len(cutters) > 1:
+            bpy.ops.object.join()
+        cut = cutters[0]
+        m = o.modifiers.new('holes', 'BOOLEAN')
+        m.operation, m.object, m.solver = 'DIFFERENCE', cut, 'EXACT'
+        m.use_self = True
+        m.use_hole_tolerant = True
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=m.name)
+        bpy.data.objects.remove(cut, do_unlink=True)
+    if p['pose'] and abs(p['pose'][2]) > 1e-9:
+        px, pz, deg = p['pose']
+        o.matrix_world = (Matrix.Translation((px, 0, pz)) @ Matrix.Rotation(math.radians(deg), 4, 'Y') @
+                          Matrix.Translation((-px, 0, -pz)))
+    rgb, rough = MATS[p['mat']]
+    setmat(o, mat(p['mat'].capitalize() + ' (feeder)', rgb, rough))
+    return o
 
 
 def build():
@@ -39,190 +168,39 @@ def build():
         bpy.data.objects.remove(o, do_unlink=True)
     for c in list(bpy.data.collections):
         bpy.data.collections.remove(c)
+    for me in list(bpy.data.meshes):
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
     sc.unit_settings.system, sc.unit_settings.scale_length, sc.unit_settings.length_unit = 'METRIC', 0.001, 'MILLIMETERS'
-    CP, CR, CE = _coll('Printable'), _coll('Reference (not printed)'), _coll('Electronics (bought)')
-    M = dict(
-        black=mat('Matte black PLA', (0.02, 0.02, 0.022), 0.85),
-        grey=mat('Grey PLA', (0.35, 0.35, 0.37), 0.7),
-        blue=mat('Blue PLA', (0.1, 0.25, 0.55), 0.6),
-        green=mat('Green PLA', (0.1, 0.5, 0.2), 0.6),
-        red=mat('Red PLA', (0.7, 0.1, 0.08), 0.6),
-        white=mat('White PLA', (0.9, 0.9, 0.88), 0.6, trans=0.4),
-        rubber=mat('Rubber', (0.05, 0.05, 0.05), 0.9),
-        metal=mat('Steel', (0.6, 0.6, 0.62), 0.3),
-        pcb=mat('PCB', (0.05, 0.3, 0.12), 0.5),
-        motor=mat('Motor', (0.75, 0.75, 0.78), 0.4),
-        servo=mat('Servo', (0.1, 0.2, 0.7), 0.5),
-        phone=mat('Phone case', (0.05, 0.07, 0.12), 0.5),
-        screen=mat('Screen', (0.01, 0.01, 0.01), 0.1, emit=(0.15, 0.35, 0.6)),
-        card=mat('Card face', (0.55, 0.15, 0.08), 0.5),
-        cardb=mat('Card back', (0.25, 0.15, 0.08), 0.6),
-        table=mat('Table', (0.55, 0.45, 0.35), 0.8),
-    )
-    cw, cl = CARD
-    hy = cl / 2 + 1.0           # guide inner face (1 mm clearance per side)
-
-    def part(name, pieces, m, c=CP):
-        o = join(pieces, name) if len(pieces) > 1 else pieces[0]
-        o.name = name
-        setmat(o, m)
-        return o
-
-    pupil = BED + 0.8 + LENS_H     # lens entrance pupil, 66 mm over the card
-    dt = pupil - 5.0               # top of the phone deck = the phone's back (lens ~5 mm inside the case lip)
-    rx = -158.0 + cw + 2.0 - 14    # feed roller axis x (14 mm behind the hopper exit)
-    bz = BED - 3.5                 # underside of the bed
-
-    # ---------- BASE A: plate, raised bed, card guides, pillars for the phone deck. Every piece touches the next.
-    pa = [box('a', -162, 55, -95, 95, 0, 4, CP),
-          box('a', -160, 55, -50, -47, 4, BED, CP), box('a', -160, 55, 47, 50, 4, BED, CP),       # bed side walls
-          # hopper floor: solid, with a hole for the feed roller
-          box('a', -160, rx - 11, -50, 50, bz, BED, CP), box('a', rx + 11, -82, -50, 50, bz, BED, CP),
-          box('a', rx - 11, rx + 11, -50, -16, bz, BED, CP), box('a', rx - 11, rx + 11, 16, 50, bz, BED, CP),
-          # conveyor bed, x -82..55: belt slots at y +-25; outer strips hang on the side walls
-          box('a', -82, 55, -50, -28, bz, BED, CP), box('a', -82, 55, 28, 50, bz, BED, CP),
-          # middle strip, joined to the hopper floor at x -82, with a window for the card sensor (x, y +-5) and a
-          # slot for the stop finger (x 31.5..36, y +-8); two posts hold it up from the plate
-          box('a', -82, -5, -22, 22, bz, BED, CP), box('a', -5, 5, -22, -5, bz, BED, CP),
-          box('a', -5, 5, 5, 22, bz, BED, CP), box('a', 5, 31.5, -22, 22, bz, BED, CP),
-          box('a', 31.5, 36, -22, -8, bz, BED, CP), box('a', 31.5, 36, 8, 22, bz, BED, CP),
-          box('a', 36, 55, -22, 22, bz, BED, CP),
-          box('a', -42, -38, -6, 6, 4, bz, CP), box('a', 42, 46, -6, 6, 4, bz, CP)]
-    for s in (-1, 1):                                                                              # card guides
-        pa.append(box('a', -88, 55, s * hy if s > 0 else -hy - 2.5, s * hy + 2.5 if s > 0 else -hy, BED, BED + 5, CP))
-    for x in (-45, 45):
-        for y in (-62, 62):
-            pa.append(box('a', x - 5, x + 5, y - 5, y + 5, 4, dt - 4, CP))                       # deck pillars, up to the deck
-    base_a = part('Feeder_base_A', pa, M['black'])
-
-    # ---------- HOPPER (bottom feed) and its gate blade
-    hx0, hx1 = -158.0, -158.0 + cw + 2.0
-    hp = [box('h', hx0 - 2.5, hx1 + 2.5, -hy - 2.5, -hy, BED, BED + 50, CP),
-          box('h', hx0 - 2.5, hx1 + 2.5, hy, hy + 2.5, BED, BED + 50, CP),
-          box('h', hx0 - 2.5, hx0, -hy, hy, BED, BED + 50, CP)]
-    hopper = part('Hopper', hp, M['grey'])
-    gate = part('Hopper_gate_blade', [box('g', hx1, hx1 + 2.5, -hy, hy, BED + 0.5 + GATE, BED + 50, CP),
-                                      box('g', hx1 - 1, hx1 + 2.5, -hy - 2.5, hy + 2.5, BED + 50, BED + 53, CP),  # hangs on the walls
-                                      box('g', hx1 + 2.5, hx1 + 8, -10, 10, BED + 45, BED + 53, CP)], M['grey'])
-    weight = part('Stack_weight', [box('w', hx0 + 2, hx1 - 2, -hy + 2, hy - 2, BED + 30, BED + 42, CP)], M['grey'])
-    for i in range(30):   # a stack of cards in the hopper
-        c = box('Card stack (ref) %d' % i, hx0 + 1, hx1 - 1, -cl / 2, cl / 2, BED + i * 1.0, BED + (i + 1) * 1.0, CR)  # on the hopper floor, no gaps
-        setmat(c, M['cardb'] if i % 2 else M['card'])
-    # feed roller (bought tyre on a printed hub), under the hopper floor, near the exit
-    fr = cyl('Feed roller (ref)', 0, 0, -15, 15, 10, CE)
-    fr.rotation_euler = (math.pi / 2, 0, 0)
-    fr.location = (rx, 0, BED + 0.3 - 10)
-    setmat(fr, M['rubber'])
-    rs = cyl('Shaft 5 mm: feed roller (ref)', 0, 0, -50, 50, 2.5, CE)
-    rs.rotation_euler = (math.pi / 2, 0, 0)
-    rs.location = (rx, 0, BED + 0.3 - 10)
-    setmat(rs, M['metal'])
-
-    # ---------- CONVEYOR: two O-ring belts over printed pulleys
-    for x in (-75.0, 52.0):
-        sh = cyl('Shaft 5 mm (ref)', 0, 0, -50, 50, 2.5, CE)
-        sh.rotation_euler = (math.pi / 2, 0, 0)
-        sh.location = (x, 0, BED - 7)
-        setmat(sh, M['metal'])
-        for y in (-25, 25):
-            p = cyl('Pulley', 0, 0, -3, 3, 6.5, CP)
-            p.rotation_euler = (math.pi / 2, 0, 0)
-            p.location = (x, y, BED - 7)
-            setmat(p, M['grey'])
-    for y in (-25, 25):
-        b = box('Belt top run (ref)', -75, 52, y - 1, y + 1, BED - 0.5, BED + 0.5, CE)
-        setmat(b, M['rubber'])
-
-    # ---------- STATION: card being scanned, stop finger (servo), card sensor
-    card = box('Card at station (ref)', -cw / 2, cw / 2, -cl / 2, cl / 2, BED + 0.5, BED + 0.8, CR)
-    setmat(card, M['card'])
-    # finger rises through its slot in the bed; its arm runs back to the servo, which hangs under the bed
-    finger = part('Stop_finger', [box('f', cw / 2 + 1, cw / 2 + 4, -7, 7, bz - 12, BED + 6, CP),
-                                  box('f', 24, cw / 2 + 4, -4, 4, bz - 12, bz - 9, CP)], M['red'])
-    sv1 = box('Servo SG90: stop finger (ref)', 4, 27, -6, 6, bz - 22, bz, CE)
-    setmat(sv1, M['servo'])
-    tc = box('TCRT5000 card sensor (ref)', -5, 5, -5, 5, bz - 8.5, bz, CE)     # looks up through its window
-    setmat(tc, M['pcb'])
-
-    # ---------- PHONE DECK and phone, lens 66 mm over the card
-    # camera window x +-24, y -27..24: the lens cluster sits 21-41 mm from the phone's top edge (y -29), so this
-    # clears every lens, and the phone body covers the window so no room light gets in
-    deck = part('Phone_deck', [box('d', -55, 55, -70, -27, dt - 4, dt, CP), box('d', -55, 55, 24, 145, dt - 4, dt, CP),
-                               box('d', -55, -24, -27, 24, dt - 4, dt, CP), box('d', 24, 55, -27, 24, dt - 4, dt, CP),
-                               box('d', -45, 45, -33, -29, dt, dt + 6, CP),        # top-end fence
-                               box('d', 41, 45, -29, 30, dt, dt + 4, CP)], M['black'])
-    ph = box('Phone 17 Pro Max + case (ref)', -41, 41, -29, 138, dt, dt + 12, CR)
-    bv = ph.modifiers.new('bevel', 'BEVEL')
-    bv.width, bv.segments, bv.limit_method = 6, 6, 'ANGLE'
-    setmat(ph, M['phone'])
-    for i, (x, y) in enumerate([(6, -8), (6, 12), (-11, 2)]):   # approximate lens positions (as in the jig)
-        setmat(cyl('Lens %d (ref, approx)' % i, x, y, dt - 0.5, dt + 1, 7, CR), M['phone'])
-    setmat(box('Screen (ref)', -38, 38, -26, 135, dt + 12, dt + 12.2, CR), M['screen'])
-    # result patches the app shows (feeder mode) and the light-sensor clip that reads them
-    setmat(box('Patch GOOD (ref)', -30, -16, 112, 126, dt + 12.2, dt + 12.4, CR), M['green'])
-    setmat(box('Patch PROBLEM (ref)', 16, 30, 112, 126, dt + 12.2, dt + 12.4, CR), M['red'])
-    clip = part('Sensor_clip', [box('k', -50, 50, 108, 130, dt + 13, dt + 18, CP),
-                                box('k', -55, -46, 108, 130, dt, dt + 18, CP),
-                                box('k', 46, 55, 108, 130, dt, dt + 18, CP)], M['grey'])
-
-    # ---------- LIGHTS: light boxes along both long sides of the card (glare-free at 80 mm out)
-    for s in (-1, 1):
-        y0, y1 = sorted((s * 78, s * 90))
-        lb = part('Light_box_' + ('N' if s > 0 else 'S'), [box('l', -42, 42, y0, y1, 4, BED + 54, CP)], M['white'])
-        dif = box('Diffuser (lit part) %s' % s, -40, 40, s * 77.5 - 0.6, s * 77.5 + 0.6, BED + 20, BED + 49, CP)
-        setmat(dif, M['white'])
-
-    # ---------- BASE B: sorter. Near bin = GOOD, far bin = PROBLEM; the flap is hinged on top of the divider.
-    hinge, (hx, hz) = 57.0, HINGE
-    pb = [box('b', 55, 200, -95, 95, 0, 4, CP),
-          box('b', 55, hinge, -hy - 2.5, hy + 2.5, 4, BED - 2, CP),        # good bin back wall, under the hinge
-          box('b', hx - 2, hx + 2, -hy - 2.5, hy + 2.5, 4, hz - 3, CP),       # divider between the bins
-          box('b', 194, 198, -hy - 2.5, hy + 2.5, 4, BED - 15, CP)]         # far end wall
-    for s in (-1, 1):
-        y0, y1 = sorted((s * hy, s * (hy + 2.5)))
-        pb.append(box('b', hinge, 198, y0, y1, 4, BED - 15, CP))
-    sorter = part('Feeder_sorter_B', pb, M['black'])
-    # The flap pivots on the divider top and reaches back toward the belts.
-    # PROBLEM (drawn solid): lowered FLAP_DOWN deg to a ramp whose high end sits just under the belt end, so the card
-    #   leaves the belts onto it and slides over the divider into the far bin.
-    # GOOD (wireframe): swung up to stand on the divider like a wall. Nothing holds the card at the belt end, so it
-    #   tips off into the near bin, and the wall stops it carrying on into the far bin.
-    flap = box('Sorter_flap', -FLAP_L, 0, -hy + 1, hy - 1, -2.5, 0, CP)
-    flap.matrix_world = Matrix.Translation((hx, 0, hz)) @ Matrix.Rotation(math.radians(FLAP_DOWN), 4, 'Y')
-    setmat(flap, M['blue'])
-    ghost = box('Sorter_flap GOOD position (ref)', -FLAP_L, 0, -hy + 1, hy - 1, -2.5, 0, CR)
-    ghost.matrix_world = Matrix.Translation((hx, 0, hz)) @ Matrix.Rotation(math.radians(90), 4, 'Y')
-    setmat(ghost, M['blue'])
-    ghost.display_type = 'WIRE'
-    sv2 = box('Servo SG90: flap (ref)', hx - 6, hx + 6, hy + 2.5, hy + 25.5, hz - 12, hz + 10, CE)  # on the side wall
-    setmat(sv2, M['servo'])
-    for i in range(6):
-        setmat(box('Good pile (ref) %d' % i, 60, hx - 3, -cl / 2, cl / 2, 4 + i, 5 + i, CR), M['card'])
-    for i in range(3):
-        setmat(box('Problem pile (ref) %d' % i, hx + 3, 192, -cl / 2, cl / 2, 4 + i, 5 + i, CR), M['cardb'])
-
-    # ---------- motors and electronics (bought)
-    m1 = cyl('28BYJ-48: feed roller (ref)', 0, 0, 0, 19, 14, CE)
-    m1.rotation_euler = (math.pi / 2, 0, 0)
-    m1.location = (rx, 69, BED + 0.3 - 10)      # on the outside of the bed wall, on the roller shaft
-    m2 = cyl('28BYJ-48: conveyor (ref)', 0, 0, 0, 19, 14, CE)
-    m2.rotation_euler = (math.pi / 2, 0, 0)
-    m2.location = (-75, -50, BED - 7)           # on the outside of the bed wall, on the pulley shaft
-    for m in (m1, m2):
-        setmat(m, M['motor'])
-    setmat(box('ESP32 DevKit (ref)', -150, -100, -88, -62, 4, 16, CE), M['pcb'])
-    setmat(box('ULN2003 driver 1 (ref)', -95, -60, -88, -62, 4, 14, CE), M['pcb'])
-    setmat(box('ULN2003 driver 2 (ref)', -150, -115, 62, 88, 4, 14, CE), M['pcb'])
-
+    colls = {'printed': _coll('Printed'), 'bought': _coll('Bought (motors, bearings, shafts, screws)'),
+             'ref': _coll('Reference (cards, phone)'), 'marker': _coll('Reference (cards, phone)')}
+    out = {}
+    for p in L.PARTS:
+        o = make_part(p, colls[p['kind']])
+        out[p['name']] = [round(v, 1) for v in o.dimensions]
+    # the flap's other position, as a wire ghost (not exported, hidden in renders)
+    flap = bpy.data.objects['Sorter_flap']
+    g = flap.copy()
+    g.data = flap.data.copy()
+    g.name = 'Sorter_flap GOOD position (ref)'
+    px, pz = L.HINGE_X, L.HINGE_Z
+    g.matrix_world = (Matrix.Translation((px, 0, pz)) @ Matrix.Rotation(math.radians(L.FLAP_GOOD), 4, 'Y') @
+                      Matrix.Translation((-px, 0, -pz)))
+    g.display_type = 'WIRE'
+    colls['ref'].objects.link(g)
+    for c in g.users_collection:
+        if c is not colls['ref']:
+            c.objects.unlink(g)
     bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -0.05))
     t = bpy.context.active_object
     t.name = 'Table (ref)'
-    _move(t, CR)
-    setmat(t, M['table'])
+    _move(t, colls['ref'])
+    setmat(t, mat('Table', (0.55, 0.45, 0.35), 0.8))
     bpy.context.view_layer.update()
-    return {o.name: [round(v, 1) for v in o.dimensions] for o in CP.objects}
+    return dict(parts=len(L.PARTS), summary=L.summary())
 
 
+# ------------------------------------------------------------------------------------------ renders
 def setup_render():
     sc = bpy.context.scene
     try:
@@ -238,6 +216,7 @@ def setup_render():
     bg.inputs[1].default_value = 0.6
 
     def look(o, target):
+        from mathutils import Vector
         o.rotation_euler = (Vector(target) - o.location).to_track_quat('-Z', 'Y').to_euler()
     for name, loc, e, size in (('Key', (300, -400, 600), 6e5, 400), ('Fill', (-500, 300, 400), 3e5, 500)):
         d = bpy.data.lights.new(name, 'AREA')
@@ -261,25 +240,30 @@ def setup_render():
         sc.collection.objects.link(o)
         o.location = loc
         look(o, target)
-    cam('Cam_overview', (380, -520, 420), (10, 0, 40))
-    cam('Cam_path', (330, -430, 300), (0, 0, 45), lens=40)
-    cam('Cam_side', (20, -900, 60), (20, 0, 60), ortho=420)
-    cam('Cam_top', (20, 0, 900), (20, 0, 0), ortho=420)
+    cam('Cam_overview', (420, -560, 470), (40, 0, 60))
+    cam('Cam_path', (360, -460, 340), (20, 0, 60))
+    cam('Cam_side', (50, -900, 75), (50, 0, 75), ortho=420)
+    cam('Cam_drive', (260, 330, 330), (0, 10, 60), lens=40)
+    cam('Cam_top', (40, 0, 900), (40, 0, 0), ortho=420)
 
 
 def render_previews(folder):
     sc = bpy.context.scene
     os.makedirs(folder, exist_ok=True)
-    see_inside = ('Phone', 'Screen', 'Patch', 'Sensor_clip', 'Light_box', 'Diffuser', 'Phone_deck', 'Lens')
+    phone = ('Phone 17', 'Screen', 'Patch', 'Sensor_clip', 'Lens')
+    lid = phone + ('Phone_deck', 'Light_box', 'Diffuser')
     shots = [('Cam_overview', '01_feeder_overview.png', ()),
-             ('Cam_path', '02_card_path_lid_off.png', see_inside),
-             ('Cam_side', '03_side.png', ('Light_box_S', 'Diffuser (lit part) -1')),
-             ('Cam_top', '04_top_phone_off.png', ('Phone', 'Screen', 'Patch', 'Sensor_clip', 'Phone_deck')),
-             # the deck with the phone lifted off: the camera window, and the card under it
-             ('Cam_top', '05_deck_camera_window.png', ('Phone 17', 'Screen', 'Patch', 'Sensor_clip', 'Lens'))]
+             ('Cam_path', '02_card_path_lid_off.png', lid),
+             ('Cam_side', '03_side.png', ('Light_box -y', 'Diffuser -y')),
+             # the drive train alone: shafts in their bearings, pulleys, belts, couplers, motors on their brackets
+             ('Cam_drive', '04_drive_train.png', lid + ('Feeder_frame', 'Hopper', 'Gate_blade', 'Stack_weight',
+                                                       'Card', 'Base_plate', 'Feeder_sorter', 'Sorter_flap', 'Horn flap',
+                                                       'Servo flap', 'Screw flap', 'ESP32', 'ULN2003', 'Good pile',
+                                                       'Problem pile')),
+             ('Cam_top', '05_deck_camera_window.png', phone)]
     for cam, fn, hidden in shots:
         for o in bpy.data.objects:
-            o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap GOOD',))  # one flap position only
+            o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap GOOD',))
         sc.camera = bpy.data.objects[cam]
         sc.render.filepath = os.path.join(folder, fn)
         bpy.ops.render.render(write_still=True)
@@ -287,18 +271,18 @@ def render_previews(folder):
         o.hide_render = False
 
 
-EXPORTS = ['Feeder_base_A', 'Feeder_sorter_B', 'Hopper', 'Hopper_gate_blade', 'Stack_weight', 'Phone_deck',
-           'Stop_finger', 'Sorter_flap', 'Sensor_clip', 'Light_box_N']
-
-
 def export_stls(folder):
     os.makedirs(folder, exist_ok=True)
     out = {}
-    for name in EXPORTS:
-        src = bpy.data.objects[name]
-        o = bpy.data.objects.new('exp', src.data.copy())
+    for p in L.PARTS:
+        fn = p['stl']
+        if p['kind'] != 'printed' or not fn or fn in out:
+            continue
+        src = bpy.data.objects[p['name']]
+        o = bpy.data.objects.new('exp', src.data.copy())      # the mesh as built: un-posed (the flap lies flat)
         bpy.context.scene.collection.objects.link(o)
-        bpy.context.view_layer.update()
+        ax, deg = PRINT_ROT.get(fn, ('X', 0))
+        o.data.transform(Matrix.Rotation(math.radians(deg), 4, ax))
         vs = [v.co for v in o.data.vertices]
         mn = [min(v[i] for v in vs) for i in range(3)]
         mx = [max(v[i] for v in vs) for i in range(3)]
@@ -306,7 +290,6 @@ def export_stls(folder):
         bpy.ops.object.select_all(action='DESELECT')
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
-        fn = name.lower() + '.stl'
         bpy.ops.wm.stl_export(filepath=os.path.join(folder, fn), export_selected_objects=True, global_scale=1.0)
         out[fn] = [round(mx[i] - mn[i], 1) for i in range(3)]
         bpy.data.objects.remove(o, do_unlink=True)
