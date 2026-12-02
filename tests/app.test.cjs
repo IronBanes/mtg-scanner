@@ -3959,3 +3959,34 @@ test('review: the chute watcher ignores a lens change, and comes back when Jig i
   assert.equal(a.eval('cam.motionGen'), 2, 'one new watcher for the re-tick');
   a.eval('cam.auto = false'); a.flush();
 });
+
+test('review (CodeRabbit): a read that began before a card slid in is dropped, so one fresh frame cannot add it', async () => {
+  const a = app({ mediaDevices: { getUserMedia: async () => ({ getVideoTracks: () => [] }) },
+    ocr: Array(4).fill('Sol Ring'), route: () => ok(card()) });
+  Object.assign(a.state().settings, { exact: false, sound: false });
+  Object.assign(a.element('#video'), { videoWidth: 200, videoHeight: 280, play: async () => {} });
+  for (const s of ['#camera', '#guide']) a.element(s).getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 280 });
+  // the card moves (the chute watcher fires) while the first read is under way
+  a.eval('identifyNearGuide = async () => ({ card: { ...(' + JSON.stringify(card()) + ') }, text: "Sol Ring" })');
+  a.eval('globalThis.reads = 0; const _id = identifyNearGuide; identifyNearGuide = async (...x) => { const r = await _id(...x); if (!reads++) { cam.moves++; cam.gap = true; cam.lastSeen = null; } return r; }');
+  await a.call('startAuto');
+  try {
+    for (let f = 0; f < 3 && !a.state().recent.length; f++) { if (f) a.advance(150); await new Promise((r) => setImmediate(r)); }
+    assert.equal(a.state().recent.length, 1);
+    // read 1 was under way when the card moved: dropped. Reads 2 and 3 are the two fresh frames that agree.
+    assert.equal(a.eval('reads'), 3, 'added on the second fresh frame, not on the stale one plus one');
+  } finally { a.call('stopAuto'); a.flush(); }
+});
+
+test('review (CodeRabbit): ticking Jig starts auto-scan only on the Scan tab in Multi', async () => {
+  const p = phone(), a = camApp(p);
+  await a.call('startCamera'); await settle();
+  a.element('#view-scan').classList.remove('active');
+  await a.call('setJig', true);
+  assert.equal(a.eval('cam.auto'), false, 'not from another tab');
+  await a.call('setJig', false);
+  a.element('#view-scan').classList.add('active');
+  await a.call('setJig', true);
+  assert.equal(a.eval('cam.auto'), true);
+  a.call('stopCamera');
+});

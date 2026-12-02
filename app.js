@@ -732,7 +732,7 @@ async function identifyNearGuide(src, guide, srcW, srcH, opts = {}, { retry = tr
 }
 
 // ---------------------------------------------------------------- camera
-const cam = { stream: null, running: false, auto: false, busy: false, lastSeen: null, lastAdded: null, gap: true, wake: null, misses: 0, foundAt: 0, motionGen: 0, switchedAt: 0 };
+const cam = { stream: null, running: false, auto: false, busy: false, lastSeen: null, lastAdded: null, gap: true, wake: null, misses: 0, foundAt: 0, motionGen: 0, switchedAt: 0, moves: 0 };
 
 /** How the video is laid into the camera box (object-fit: cover): its scale and offset, or null before it plays. */
 function videoFit() {
@@ -785,7 +785,8 @@ async function setJig(on) {
   // a running camera moves to this mode's lens now (the hand-held default needs a restart: there's no label to find)
   if (cam.stream) await withCamLock(restoreSavedCam);
   if (cam.stream) await torchOff(cam.stream);
-  if (on && cam.stream && !cam.auto) startAuto();
+  // only on the Scan tab, and only if Single wasn't picked while the lens changed
+  if (on && cam.stream && !cam.auto && isMulti() && $('#view-scan').classList.contains('active')) startAuto();
   else if (on && cam.auto) watchMotion(); // hand-held auto-scan already running: add the chute watcher
 }
 async function torchOff(stream) {
@@ -871,7 +872,7 @@ function watchMotion() {
     else if (rect && cam.stream) {
       try {
         const t = guideThumb($('#video'), rect);
-        if (prev && thumbDiff(prev, t) > MOTION) { cam.gap = true; cam.lastSeen = null; }
+        if (prev && thumbDiff(prev, t) > MOTION) { cam.gap = true; cam.lastSeen = null; cam.moves++; }
         prev = t;
       } catch {}
     }
@@ -1117,11 +1118,13 @@ async function loopAuto() {
     try {
       // Old-frame crops add two OCR passes to every miss, so auto-scan only uses them when "Scanning old cards"
       // is on in Settings. The shutter and Photo buttons always try them.
+      const moves = cam.moves; // a card that moves during the read makes this frame stale
       const v = $('#video'), { card, text } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight, { exact: state.settings.exact, oldFrame: !!state.settings.oldCards },
         // edge retry on every other miss, so a busy table can't double every frame; the jig's black bed isn't busy,
         // and its stack height moves the card ±4%, so there it retries every miss
         { retry: !!state.settings.jig || (cam.misses || 0) % 2 === 0 });
       if (!cam.auto) break;
+      if (cam.moves !== moves) continue; // read before the card slid in: neither a match nor a miss
       if (!card) {
         // one unreadable frame (a flicker, or a flaky old-frame read) is not an empty table: only two misses in a
         // row count as a gap, so a card that stays in view isn't added again
