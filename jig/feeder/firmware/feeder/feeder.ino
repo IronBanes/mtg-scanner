@@ -30,7 +30,7 @@ const int PIN_BUTTON = 0;                   // the DevKit's BOOT button: start /
 
 // ---------------------------------------------------------------- tuning
 const int STOP_UP = 90, STOP_DOWN = 0;      // servo angles: finger raised (holds the card) / lowered
-const int FLAP_GOOD = 110, FLAP_PROBLEM = 0;// servo angles: flap up (backstop -> near bin) / sloped (-> far bin)
+const int FLAP_GOOD = 110, FLAP_PROBLEM = 0;// servo angles: flap up on the divider (card drops into the near bin) / 25 deg ramp (-> far bin)
 const int STEP_US = 1200;                   // half-step period: ~12 RPM on a 28BYJ-48
 const unsigned long FEED_TIMEOUT_MS = 4000; // no card at the station by then = hopper empty or jammed
 const unsigned long SETTLE_MS = 400;        // keep the belts running so the card squares up on the finger

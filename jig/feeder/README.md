@@ -35,9 +35,12 @@ moving parts: the sorter flap, the stop finger and their two servos.
 - **Scan station.** A servo **stop finger** holds the card centred under the phone. The phone sits camera-down
   66 mm above the card: the same height, lens (Auto) and lighting as the scan jig. A TCRT5000 IR sensor under
   the bed sees when a card has arrived.
-- **Sorter.** Past the station, a servo flap picks the bin:
-  - flap **up** (vertical): the card hits it and drops into the near bin, **GOOD**;
-  - flap **down** (sloped 20°): the card rides over it into the far bin, **PROBLEM**.
+- **Sorter.** Past the station there are two bins with a wall between them. A servo flap is hinged on top of that
+  wall:
+  - flap **up**: it stands on the wall. The card tips off the end of the belts and drops into the near bin,
+    **GOOD**; the raised flap stops it going any further;
+  - flap **down** (a 25° ramp from the belt end down over the wall): the card slides over the wall into the far
+    bin, **PROBLEM**.
 - **Controller.** An ESP32 runs both steppers (28BYJ-48 on ULN2003 boards), both servos and the sensors.
 
 ### How the phone and the feeder talk

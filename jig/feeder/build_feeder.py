@@ -5,7 +5,8 @@ Run inside Blender:
     g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders"); g["export_stls"](r"<repo>/jig/feeder/stl")
 
 Card path, along +X: hopper (100 cards, bottom feed) -> two-belt conveyor -> scan station under the phone (a servo
-finger stops the card there) -> sorter flap -> GOOD bin (flap down) or PROBLEM bin (flap up, card slides over it).
+finger stops the card there) -> sorter flap -> GOOD bin (flap up: the card tips off the belts into the near bin)
+or PROBLEM bin (flap down as a ramp: the card slides over the divider into the far bin).
 World frame: z = 0 is the table; the card bed is at z = BED; the station centre is x = y = 0. The card travels
 sideways (along its 63 mm width), so its 88 mm length lies along Y, which is the phone's long axis.
 
@@ -26,8 +27,9 @@ BED = 75.0            # card bed (top of the deck plate); belts stand 0.5 mm pro
 CARD = (63.0, 88.0)   # unsleeved card, X x Y in the machine
 LENS_H = 66.0         # lens above the card, as in the jig
 GATE = 0.45           # hopper exit gap: more than one card (0.31), less than two (0.62)
-FLAP_UP = 20.0        # degrees below level: PROBLEM position (card slides down the flap to the far bin)
-FLAP_L = 78.0         # flap length: its tip must pass the bin divider
+FLAP_DOWN = 25.0      # PROBLEM: the flap lies as a ramp this steep, from the belt end down over the divider
+FLAP_L = 76.0         # flap length: hinge on the divider top to just past the belt end
+HINGE = (126.0, 42.0) # flap hinge (x, z): on top of the divider. GOOD: the flap stands up here as a wall
 
 
 def build():
@@ -145,31 +147,34 @@ def build():
         dif = box('Diffuser (lit part) %s' % s, -40, 40, s * 77.5 - 0.6, s * 77.5 + 0.6, BED + 20, BED + 49, CP)
         setmat(dif, M['white'])
 
-    # ---------- BASE B: sorter. Near bin = GOOD, far bin = PROBLEM; flap hinged at the conveyor end.
-    hinge = 57.0
+    # ---------- BASE B: sorter. Near bin = GOOD, far bin = PROBLEM; the flap is hinged on top of the divider.
+    hinge, (hx, hz) = 57.0, HINGE
     pb = [box('b', 55, 200, -95, 95, 0, 4, CP),
           box('b', 55, hinge, -hy - 2.5, hy + 2.5, 4, BED - 2, CP),        # good bin back wall, under the hinge
-          box('b', 124, 128, -hy - 2.5, hy + 2.5, 4, BED - 35, CP),         # divider between the bins
+          box('b', hx - 2, hx + 2, -hy - 2.5, hy + 2.5, 4, hz - 3, CP),       # divider between the bins
           box('b', 194, 198, -hy - 2.5, hy + 2.5, 4, BED - 15, CP)]         # far end wall
     for s in (-1, 1):
         y0, y1 = sorted((s * hy, s * (hy + 2.5)))
         pb.append(box('b', hinge, 198, y0, y1, 4, BED - 15, CP))
     sorter = part('Feeder_sorter_B', pb, M['black'])
-    # flap in the PROBLEM position: sloping down FLAP_UP deg, its tip past the divider, so the card slides on
-    # into the far bin. GOOD position: swung up to vertical, a backstop the card hits and drops into the near bin.
-    flap = box('Sorter_flap', 0, FLAP_L, -hy + 1, hy - 1, -2.5, 0, CP)
-    flap.matrix_world = Matrix.Translation((hinge, 0, BED - 0.5)) @ Matrix.Rotation(math.radians(FLAP_UP), 4, 'Y')
+    # The flap pivots on the divider top and reaches back toward the belts.
+    # PROBLEM (drawn solid): lowered FLAP_DOWN deg to a ramp whose high end sits just under the belt end, so the card
+    #   leaves the belts onto it and slides over the divider into the far bin.
+    # GOOD (wireframe): swung up to stand on the divider like a wall. Nothing holds the card at the belt end, so it
+    #   tips off into the near bin, and the wall stops it carrying on into the far bin.
+    flap = box('Sorter_flap', -FLAP_L, 0, -hy + 1, hy - 1, -2.5, 0, CP)
+    flap.matrix_world = Matrix.Translation((hx, 0, hz)) @ Matrix.Rotation(math.radians(FLAP_DOWN), 4, 'Y')
     setmat(flap, M['blue'])
-    ghost = box('Sorter_flap GOOD position (ref)', -2.5, 0, -hy + 1, hy - 1, 0, FLAP_L, CR)
-    ghost.matrix_world = Matrix.Translation((hinge + 2.5, 0, BED - 0.5))
+    ghost = box('Sorter_flap GOOD position (ref)', -FLAP_L, 0, -hy + 1, hy - 1, -2.5, 0, CR)
+    ghost.matrix_world = Matrix.Translation((hx, 0, hz)) @ Matrix.Rotation(math.radians(90), 4, 'Y')
     setmat(ghost, M['blue'])
     ghost.display_type = 'WIRE'
-    sv2 = box('Servo SG90: flap (ref)', hinge - 6, hinge + 6, hy + 3, hy + 26, BED - 12, BED + 10, CE)
+    sv2 = box('Servo SG90: flap (ref)', hx - 6, hx + 6, hy + 3, hy + 26, hz - 12, hz + 10, CE)
     setmat(sv2, M['servo'])
     for i in range(6):
-        setmat(box('Good pile (ref) %d' % i, 60, 122, -cl / 2, cl / 2, 4 + i, 4.9 + i, CR), M['card'])
+        setmat(box('Good pile (ref) %d' % i, 60, hx - 3, -cl / 2, cl / 2, 4 + i, 4.9 + i, CR), M['card'])
     for i in range(3):
-        setmat(box('Problem pile (ref) %d' % i, 130, 192, -cl / 2, cl / 2, 4 + i, 4.9 + i, CR), M['cardb'])
+        setmat(box('Problem pile (ref) %d' % i, hx + 3, 192, -cl / 2, cl / 2, 4 + i, 4.9 + i, CR), M['cardb'])
 
     # ---------- motors and electronics (bought)
     m1 = cyl('28BYJ-48: feed roller (ref)', 0, 0, 0, 19, 14, CE)
