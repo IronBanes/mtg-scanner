@@ -6,6 +6,8 @@ stack and stops on the back wall, so you never take a card out between scans.
 
 - Model: `mtg_scan_jig.blend`, rebuilt by `build_jig.py`. Change a number in `P` or `TILT`, then run it in Blender.
 - Renders: `renders/`.
+- **Building one?** [DESIGN.md](DESIGN.md) has print settings for each part, fits, assembly and LED wiring,
+  and [BOM.md](BOM.md) has the shopping list with prices and links.
 
 **Tuned for:** iPhone 17 Pro Max in a case (about 82 × 167 × 12 mm), lens picker set to **Auto (all lenses)**.
 
@@ -165,9 +167,10 @@ shims are for.
 
 ## If Auto won't focus
 
-On some iOS versions the browser may hold Auto on the main camera instead of switching to macro. Then:
-- try **Ultra wide (0.5×)**: the card will look about half size, so this needs the "guide size" follow-up below; or
-- tell Claude, and the deck can be made taller for a jig-mode guide (see follow-ups).
+On some iOS versions the browser may hold Auto on the main camera instead of switching to macro. Then pick
+**Ultra wide (0.5×)** and set Settings → **Card guide size → Small 50 %** (app release 24, PR #23). At this same
+66 mm height the ultra wide frame is 66.3 × 34.6 / 13 = 176 mm long, so the card fills 50 % of it. No change
+to the jig is needed.
 
 ## Model notes
 
@@ -185,9 +188,12 @@ On some iOS versions the browser may hold Auto on the main camera instead of swi
   - deck z = 63–67;
   - estimated lens entrance pupil z ≈ 72 (deck top + ~5 mm for the case lip and lens depth), so D ≈ 66 mm.
 
-## Possible app follow-ups (not done here)
+## App support
 
-- A **jig mode** setting that fixes the lens to Auto, keeps the screen awake and turns off the flash.
-- A **guide size** option (e.g. 50 % instead of 92 %), so the plain Wide 1× or the Ultra wide can be used.
-- A calibration overlay that shows how far the card's edges are from the guide (mm and %), using
-  `findCardEdges`, to make shim/spacer choice one step.
+PR #23, "Scan jig support (release 24)", adds a **Jig** toggle:
+- it uses the Auto lens, keeps the torch off and starts Multi auto-scan;
+- **Calibrate** turns the card's edges into shim and spacer changes, in mm;
+- it has guide sizes for the Ultra wide fallback;
+- it gives a jig-specific glare hint.
+
+It assumes this jig's 66 mm height and orientation (the picture's top is the chute end).
