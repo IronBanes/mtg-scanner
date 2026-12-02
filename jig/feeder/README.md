@@ -19,6 +19,9 @@ wire. The feed gap, servo angles and sensor thresholds will need tuning on real 
 
 ## How it works
 
+**[SCHEMATIC.svg](SCHEMATIC.svg)** labels every part, the card path and the wiring. In the renders, **blue** marks the
+moving parts: the sorter flap, the stop finger and their two servos.
+
 ```
  hopper ──feed roller──► belts ──► scan station (stop finger) ──► sorter flap ─┬─► GOOD bin (near)
  (100 cards, weighted)   2 O-rings   phone 66 mm above, LEDs       SG90 servo   └─► PROBLEM bin (far)
