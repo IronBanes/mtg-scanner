@@ -1,0 +1,2 @@
+2026-12-01 15:11  mtg_scan_jig_v001.blend  first jig (flat, commit 16c5d6c)
+2026-12-01 15:11  mtg_scan_jig_v002.blend  tilted jig with chute and LED boxes (PR #24)

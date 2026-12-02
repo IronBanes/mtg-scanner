@@ -146,6 +146,10 @@ g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/renders")
 g["render_phone_view"](r"<repo>/jig/renders"); g["export_stls"](r"<repo>/jig/stl")
 ```
 
+**Old versions are kept.** `build()` first saves a numbered copy of the open .blend to `versions/`
+(`mtg_scan_jig_v001.blend`, `_v002` ...) and adds a line to `versions/LOG.txt`, so a rebuild never loses the
+design it replaces. `v001` is the first flat jig; `v002` is the tilted jig with the chute and LED boxes.
+
 Common changes:
 - a different phone: the side fence (`fence_x`), bottom fence (`fence_y`) and window in `build()`;
 - a different lens: `pillar_top` (the height);
