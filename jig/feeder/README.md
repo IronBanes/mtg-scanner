@@ -68,16 +68,16 @@ Until then the hardware can be tested by hand: show a black screen with white re
 
 | STL | Qty | Colour | Notes |
 |---|---|---|---|
-| `Feeder_base_A.stl` | 1 | matte black | The bed: hopper floor, belt slots, station, pillars. Fits 220 × 220 |
-| `Feeder_sorter_B.stl` | 1 | any | Bolts on after the station: flap hinge, two bins and the divider |
-| `Hopper.stl` | 1 | any | Walls round the stack |
-| `Hopper_gate_blade.stl` | 1 | any | Slides in a slot: shim or file it to set the 0.45 mm gap |
-| `Stack_weight.stl` | 1 | any | Sits on top of the stack. Add coins or washers if feeding is weak |
-| `Phone_deck.stl` | 1 | matte black | Holds the phone camera-down over the station, 66 mm up |
-| `Stop_finger.stl` | 1 | any | Press-fits on a servo horn |
-| `Sorter_flap.stl` | 1 | any | Press-fits on a servo horn |
-| `Sensor_clip.stl` | 1 | black | Holds the two phototransistors against the screen; black so room light doesn't reach them |
-| `Light_box_N.stl` | 2 | white | The jig's LED boxes, one each side of the station |
+| `feeder_base_a.stl` | 1 | matte black | The bed: hopper floor, belt slots, station, pillars. Fits 220 × 220 |
+| `feeder_sorter_b.stl` | 1 | any | Bolts on after the station: flap hinge, two bins and the divider |
+| `hopper.stl` | 1 | any | Walls round the stack |
+| `hopper_gate_blade.stl` | 1 | any | Slides in a slot: shim or file it to set the 0.45 mm gap |
+| `stack_weight.stl` | 1 | any | Sits on top of the stack. Add coins or washers if feeding is weak |
+| `phone_deck.stl` | 1 | matte black | Holds the phone camera-down over the station, 66 mm up |
+| `stop_finger.stl` | 1 | any | Press-fits on a servo horn |
+| `sorter_flap.stl` | 1 | any | Press-fits on a servo horn |
+| `sensor_clip.stl` | 1 | black | Holds the two phototransistors against the screen; black so room light doesn't reach them |
+| `light_box_n.stl` | 2 | white | The jig's LED boxes, one each side of the station |
 
 Print settings as for the jig ([../DESIGN.md](../DESIGN.md)): PLA, 0.2 mm layers, 3 walls, 15–20 % infill, no
 supports.
