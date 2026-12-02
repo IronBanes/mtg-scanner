@@ -19,6 +19,19 @@ again before ordering.
 | 5 | **Rubber feet**: 3M Bumpon SJ5302, clear, 7.9 mm dome | 1 pack of 80 | 4 to 8 | $10.29 | search (page has a bot check) | [zoro.com](https://www.zoro.com/3m-bumper-self-adhesive-0085-in-h-sj5302/i/G0443161/) |
 | 6 | **USB power**: any 5 V USB-A charger or power bank, 0.5 A or more | 1 | the strip draws about 0.25 A (0.15 m × 8 W/m = 1.2 W) | $0: use one you have | n/a | n/a |
 
+**Amazon alternatives for the LED strip (item 3).** These ship faster and without overseas shipping. Their prices
+are **not checked**: Amazon blocks automated visitors, and search results didn't show them. 5 V USB COB strips like
+these usually sell for about $8–13 on Amazon, but look on the listing before you buy.
+- [Gingsow USB 5V COB, 1 m, Natural White 4000K, dimmable](https://www.amazon.com/Gingsow-Dimmable-Flexible-Cuttable-Backlight/dp/B0CZHWHSNL):
+  the listing says it has a built-in 10–100 % dimmer, so you can skip the $19.99 dimmer (item 7).
+- [Clearhill 5V USB COB, 1 m, Natural White 4000K, 320 LEDs/m, 8 mm, IP20](https://www.amazon.com/Clearhill-Natural-Waterproof-Flexible-Decoration/dp/B0DZN3F43Q):
+  8 mm wide, so it fits the item 4 connectors.
+- [AINEEDY USB COB, 1 m, 4000K, 320 LEDs](https://www.amazon.com/AINEEDY-COB-LED-Lights-Backlight/dp/B0G8L9TCTF):
+  its spec sheet also says "Cold White", so check the colour before you order.
+
+Whichever you buy, check the strip's width (8 mm for the item 4 connectors; 10 mm needs 10 mm connectors) and that
+it has cut marks about every 25 mm (see below).
+
 **Total for the needed items: $57.24**, plus shipping. SuperLightingLED ships from overseas, with free shipping
 only over $299, so its shipping can cost more than the strip.
 
