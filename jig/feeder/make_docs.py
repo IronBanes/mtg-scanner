@@ -17,7 +17,7 @@ COL = dict(black=('#7d838c', '#2b2f35'), grey=('#c3c9d1', '#454b53'), blue=('#4f
            red=('#e05a5a', '#7a1f1f'), metal=('#d9dce1', '#4a4f57'), rubber=('#262626', '#000'),
            motor=('#e6e9ee', '#4a4f57'), servo=('#3466c2', '#14306b'), pcb=('#3f9b62', '#1c4f30'),
            card=('#e9cf98', '#8a6a2e'), cardb=('#c9a86a', '#6b5022'), phone=('#33405a', '#151b27'),
-           white=('#f7f7f4', '#9a9a92'), screen=('#0b1730', '#000'), green=('#2fa84f', '#14532d'),
+           white=('#f7f7f4', '#9a9a92'), screen=('#0b1730', '#000'), green=('#2fa84f', '#14532d'), led=('#ffe38a', '#a07a10'),
            belt=('#9a5b22', '#4a2a0c'))
 GREEN = '#18a64a'
 
@@ -694,7 +694,7 @@ def make(errs, notes):
         y2 += 18
     y = max(y, y2) + 10
     sv.text(40, y, 'Also: SG90 horn screws (supplied), 2 x 1 kOhm-10 kOhm resistors and 2 x 1 uF capacitors for the '
-                   'light sensors, jumper wires, a 5 V 3 A supply, and the LED strip parts from the jig\'s BOM.', size=13)
+                   'light sensors, jumper wires, a 5 V 3 A supply, and the LED strip connectors and wire (jig BOM, items 4 and 4a).', size=13)
     y += 30
 
     # ---------- 10. check results

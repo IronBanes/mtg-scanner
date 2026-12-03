@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 4540" width="1400" height="4540" font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b0306a"/></marker><marker id="flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e07b00"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><text x="700.0" y="40.0" font-size="28" fill="#222" text-anchor="middle" font-weight="bold">MTG Scanner auto-feeder: schematic</text>
-<text x="700.0" y="66.0" font-size="13" fill="#555" text-anchor="middle">Generated from layout.py (layout 3aff4820620966c1) by make_docs.py. Every shape is a true cut through the same parts the 3D model and the STLs are built from. Sizes in mm.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 4522" width="1400" height="4522" font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b0306a"/></marker><marker id="flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e07b00"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><text x="700.0" y="40.0" font-size="28" fill="#222" text-anchor="middle" font-weight="bold">MTG Scanner auto-feeder: schematic</text>
+<text x="700.0" y="66.0" font-size="13" fill="#555" text-anchor="middle">Generated from layout.py (layout 9c290f83f6cfcda6) by make_docs.py. Every shape is a true cut through the same parts the 3D model and the STLs are built from. Sizes in mm.</text>
 <text x="700.0" y="88.0" font-size="14" fill="#1d7a3a" text-anchor="middle" font-weight="bold">Mechanical check: PASS, 0 problems (overlap, spin clearance, swing, shafts, mounts, belts, card path, drawers, grounded, printable)</text>
 <clipPath id="i1"><rect x="30.0" y="135.0" width="1340.0" height="560.0"/></clipPath>
 <text x="30.0" y="125.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">1. Side view, cut down the middle (y = 0; belts and pulleys cut at y = +25). Faded: parts behind the far wall. Dashed: the other position of each moving part</text>
@@ -83,18 +83,22 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<g fill="#f7f7f4" stroke="#9a9a92" stroke-width="0.9" opacity="0.55"><rect x="348.74" y="221.48" width="273.20" height="439.08"/></g>
+<g fill="#f7f7f4" stroke="#9a9a92" stroke-width="0.9" opacity="0.55"><rect x="343.86" y="218.23" width="6.50" height="442.33"/><rect x="620.32" y="218.23" width="6.50" height="442.33"/><rect x="343.86" y="654.05" width="282.96" height="6.50"/><rect x="343.86" y="341.82" width="282.96" height="6.50"/><rect x="343.86" y="218.23" width="282.96" height="6.50"/><rect x="381.59" y="660.56" width="12.36" height="9.11"/><rect x="576.73" y="660.56" width="12.36" height="9.11"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<g fill="#f7f7f4" stroke="#9a9a92" stroke-width="0.9" opacity="0.55"><rect x="355.24" y="237.74" width="260.19" height="94.32"/></g>
+<g fill="#f7f7f4" stroke="#9a9a92" stroke-width="0.9" opacity="0.55"><rect x="348.41" y="218.23" width="273.85" height="123.59"/></g>
+</g></g>
+<g clip-path="url(#i1)">
+<g>
+<g fill="#ffe38a" stroke="#a07a10" stroke-width="0.9" opacity="0.55"><rect x="363.37" y="267.01" width="243.93" height="26.02"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g transform="rotate(28.000 1002.48 549.36)">
-<mask id="i42" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="1002.48" cy="549.36" r="7.81"/></g></mask>
-<clipPath id="i43"><circle cx="1002.48" cy="549.36" r="11.38"/></clipPath>
-<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" opacity="0.55" mask="url(#i42)"><circle cx="1002.48" cy="549.36" r="11.38"/></g>
-<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i43)" opacity="0.55"><circle cx="1002.48" cy="549.36" r="7.81"/></g>
+<mask id="i44" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="1002.48" cy="549.36" r="7.81"/></g></mask>
+<clipPath id="i45"><circle cx="1002.48" cy="549.36" r="11.38"/></clipPath>
+<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" opacity="0.55" mask="url(#i44)"><circle cx="1002.48" cy="549.36" r="11.38"/></g>
+<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i45)" opacity="0.55"><circle cx="1002.48" cy="549.36" r="7.81"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -114,45 +118,45 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i52" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
-<clipPath id="i53"><circle cx="283.69" cy="451.43" r="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i52)"><circle cx="283.69" cy="451.43" r="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i53)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
+<mask id="i54" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
+<clipPath id="i55"><circle cx="283.69" cy="451.43" r="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i54)"><circle cx="283.69" cy="451.43" r="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i55)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i54" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i55"><circle cx="355.24" cy="450.78" r="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i54)"><circle cx="355.24" cy="450.78" r="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i55)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
+<mask id="i56" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i57"><circle cx="355.24" cy="450.78" r="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i56)"><circle cx="355.24" cy="450.78" r="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i57)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i56" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i57"><circle cx="680.49" cy="450.78" r="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i56)"><circle cx="680.49" cy="450.78" r="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i57)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
+<mask id="i58" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i59"><circle cx="680.49" cy="450.78" r="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i58)"><circle cx="680.49" cy="450.78" r="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i59)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i58" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
-<clipPath id="i59"><circle cx="283.69" cy="451.43" r="26.02"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i58)"><circle cx="283.69" cy="451.43" r="26.02"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i59)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
+<mask id="i60" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
+<clipPath id="i61"><circle cx="283.69" cy="451.43" r="26.02"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i60)"><circle cx="283.69" cy="451.43" r="26.02"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i61)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i60" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i61"><circle cx="355.24" cy="450.78" r="26.02"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i60)"><circle cx="355.24" cy="450.78" r="26.02"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i61)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
+<mask id="i62" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i63"><circle cx="355.24" cy="450.78" r="26.02"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i62)"><circle cx="355.24" cy="450.78" r="26.02"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i63)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i62" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i63"><circle cx="680.49" cy="450.78" r="26.02"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i62)"><circle cx="680.49" cy="450.78" r="26.02"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i63)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
+<mask id="i64" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i65"><circle cx="680.49" cy="450.78" r="26.02"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i64)"><circle cx="680.49" cy="450.78" r="26.02"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i65)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -160,17 +164,17 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i66" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i67"><circle cx="355.24" cy="450.78" r="45.53"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i66)"><circle cx="355.24" cy="450.78" r="45.53"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i67)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
+<mask id="i68" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="355.24" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i69"><circle cx="355.24" cy="450.78" r="45.53"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i68)"><circle cx="355.24" cy="450.78" r="45.53"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i69)"><circle cx="355.24" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i68" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
-<clipPath id="i69"><circle cx="680.49" cy="450.78" r="45.53"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i68)"><circle cx="680.49" cy="450.78" r="45.53"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i69)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
+<mask id="i70" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="680.49" cy="450.78" r="8.13"/></g></mask>
+<clipPath id="i71"><circle cx="680.49" cy="450.78" r="45.53"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i70)"><circle cx="680.49" cy="450.78" r="45.53"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i71)"><circle cx="680.49" cy="450.78" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -178,10 +182,10 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i72" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="413.79" cy="436.14" r="7.81"/></g></mask>
-<clipPath id="i73"><circle cx="413.79" cy="436.14" r="11.38"/></clipPath>
-<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i72)"><circle cx="413.79" cy="436.14" r="11.38"/></g>
-<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i73)"><circle cx="413.79" cy="436.14" r="7.81"/></g>
+<mask id="i74" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="413.79" cy="436.14" r="7.81"/></g></mask>
+<clipPath id="i75"><circle cx="413.79" cy="436.14" r="11.38"/></clipPath>
+<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i74)"><circle cx="413.79" cy="436.14" r="11.38"/></g>
+<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i75)"><circle cx="413.79" cy="436.14" r="7.81"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -193,10 +197,10 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i78" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="241.41" y="396.79" width="84.56" height="13.66"/><rect x="584.54" y="396.79" width="22.77" height="13.66"/><circle cx="385.98" cy="436.14" r="3.25"/><circle cx="475.42" cy="436.14" r="3.25"/><rect x="392.97" y="415.33" width="75.46" height="41.63"/></g></mask>
-<clipPath id="i79"><rect x="70.66" y="397.11" width="674.88" height="13.01"/><rect x="70.66" y="410.12" width="13.01" height="250.44"/><rect x="719.51" y="576.00" width="26.02" height="84.56"/><rect x="371.50" y="410.12" width="117.09" height="58.54"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i78)"><rect x="70.66" y="397.11" width="674.88" height="13.01"/><rect x="70.66" y="410.12" width="13.01" height="250.44"/><rect x="719.51" y="576.00" width="26.02" height="84.56"/><rect x="371.50" y="410.12" width="117.09" height="58.54"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i79)"><rect x="241.41" y="396.79" width="84.56" height="13.66"/><rect x="584.54" y="396.79" width="22.77" height="13.66"/><circle cx="385.98" cy="436.14" r="3.25"/><circle cx="475.42" cy="436.14" r="3.25"/><rect x="392.97" y="415.33" width="75.46" height="41.63"/></g>
+<mask id="i80" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="241.41" y="396.79" width="84.56" height="13.66"/><rect x="584.54" y="396.79" width="22.77" height="13.66"/><circle cx="385.98" cy="436.14" r="3.25"/><circle cx="475.42" cy="436.14" r="3.25"/><rect x="392.97" y="415.33" width="75.46" height="41.63"/></g></mask>
+<clipPath id="i81"><rect x="70.66" y="397.11" width="674.88" height="13.01"/><rect x="70.66" y="410.12" width="13.01" height="250.44"/><rect x="719.51" y="576.00" width="26.02" height="84.56"/><rect x="371.50" y="410.12" width="117.09" height="58.54"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i80)"><rect x="70.66" y="397.11" width="674.88" height="13.01"/><rect x="70.66" y="410.12" width="13.01" height="250.44"/><rect x="719.51" y="576.00" width="26.02" height="84.56"/><rect x="371.50" y="410.12" width="117.09" height="58.54"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i81)"><rect x="241.41" y="396.79" width="84.56" height="13.66"/><rect x="584.54" y="396.79" width="22.77" height="13.66"/><circle cx="385.98" cy="436.14" r="3.25"/><circle cx="475.42" cy="436.14" r="3.25"/><rect x="392.97" y="415.33" width="75.46" height="41.63"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -216,10 +220,10 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i88" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
-<clipPath id="i89"><circle cx="283.69" cy="451.43" r="45.53"/><circle cx="283.69" cy="451.43" r="50.41"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i88)"><circle cx="283.69" cy="451.43" r="45.53"/><circle cx="283.69" cy="451.43" r="50.41"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i89)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
+<mask id="i90" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="283.69" cy="451.43" r="8.13"/></g></mask>
+<clipPath id="i91"><circle cx="283.69" cy="451.43" r="45.53"/><circle cx="283.69" cy="451.43" r="50.41"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i90)"><circle cx="283.69" cy="451.43" r="45.53"/><circle cx="283.69" cy="451.43" r="50.41"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i91)"><circle cx="283.69" cy="451.43" r="8.13"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -271,10 +275,10 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i114" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="1327.72" y="478.10" width="6.83" height="45.86"/></g></mask>
-<clipPath id="i115"><rect x="1002.48" y="657.31" width="331.75" height="6.50"/><rect x="1002.48" y="621.53" width="6.50" height="42.28"/><rect x="1317.96" y="478.42" width="16.26" height="185.39"/></clipPath>
-<g fill="#2fa84f" stroke="#14532d" stroke-width="0.9" mask="url(#i114)"><rect x="1002.48" y="657.31" width="331.75" height="6.50"/><rect x="1002.48" y="621.53" width="6.50" height="42.28"/><rect x="1317.96" y="478.42" width="16.26" height="185.39"/></g>
-<g fill="none" stroke="#14532d" stroke-width="0.7" clip-path="url(#i115)"><rect x="1327.72" y="478.10" width="6.83" height="45.86"/></g>
+<mask id="i116" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="1327.72" y="478.10" width="6.83" height="45.86"/></g></mask>
+<clipPath id="i117"><rect x="1002.48" y="657.31" width="331.75" height="6.50"/><rect x="1002.48" y="621.53" width="6.50" height="42.28"/><rect x="1317.96" y="478.42" width="16.26" height="185.39"/></clipPath>
+<g fill="#2fa84f" stroke="#14532d" stroke-width="0.9" mask="url(#i116)"><rect x="1002.48" y="657.31" width="331.75" height="6.50"/><rect x="1002.48" y="621.53" width="6.50" height="42.28"/><rect x="1317.96" y="478.42" width="16.26" height="185.39"/></g>
+<g fill="none" stroke="#14532d" stroke-width="0.7" clip-path="url(#i117)"><rect x="1327.72" y="478.10" width="6.83" height="45.86"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g transform="rotate(28.000 1002.48 549.36)">
@@ -298,10 +302,10 @@
 </g></g>
 <g clip-path="url(#i1)">
 <g>
-<mask id="i126" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="483.39" y="432.56" width="10.41" height="5.85"/></g></mask>
-<clipPath id="i127"><rect x="560.47" y="410.12" width="18.86" height="22.77"/><rect x="475.58" y="432.89" width="104.08" height="5.20"/></clipPath>
-<g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9" mask="url(#i126)"><rect x="560.47" y="410.12" width="18.86" height="22.77"/><rect x="475.58" y="432.89" width="104.08" height="5.20"/></g>
-<g fill="none" stroke="#1c4f30" stroke-width="0.7" clip-path="url(#i127)"><rect x="483.39" y="432.56" width="10.41" height="5.85"/></g>
+<mask id="i128" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="483.39" y="432.56" width="10.41" height="5.85"/></g></mask>
+<clipPath id="i129"><rect x="560.47" y="410.12" width="18.86" height="22.77"/><rect x="475.58" y="432.89" width="104.08" height="5.20"/></clipPath>
+<g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9" mask="url(#i128)"><rect x="560.47" y="410.12" width="18.86" height="22.77"/><rect x="475.58" y="432.89" width="104.08" height="5.20"/></g>
+<g fill="none" stroke="#1c4f30" stroke-width="0.7" clip-path="url(#i129)"><rect x="483.39" y="432.56" width="10.41" height="5.85"/></g>
 </g></g>
 <g clip-path="url(#i1)">
 <g>
@@ -446,327 +450,330 @@
 <line x1="78.8" y1="369.4" x2="735.8" y2="369.4" stroke="#e07b00" stroke-width="2.5" stroke-dasharray="10 6" marker-end="url(#flow)"/>
 <text x="407.3" y="363.4" font-size="12" fill="#e07b00" text-anchor="middle" font-weight="bold">card path</text>
 <rect x="30.0" y="135.0" width="1340.0" height="560.0" fill="none" stroke="#ccc"/>
-<clipPath id="i138"><rect x="30.0" y="745.0" width="1340.0" height="660.0"/></clipPath>
+<clipPath id="i140"><rect x="30.0" y="745.0" width="1340.0" height="660.0"/></clipPath>
 <text x="30.0" y="735.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">2. Top view, bed and phone removed. Each part cut at its own height (shafts at their centre line). Dashed: the card at the station, the hopper and the flap</text>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<g fill="#eceef1" stroke="#2b2f35" stroke-width="0.9"><rect x="62.52" y="847.33" width="692.77" height="617.96"/></g>
+<mask id="i141" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="387.77" cy="883.11" r="6.83"/><circle cx="387.77" cy="1429.51" r="6.83"/><circle cx="582.91" cy="883.11" r="6.83"/><circle cx="582.91" cy="1429.51" r="6.83"/></g></mask>
+<clipPath id="i142"><rect x="62.52" y="847.33" width="692.77" height="617.96"/></clipPath>
+<g fill="#eceef1" stroke="#2b2f35" stroke-width="0.9" mask="url(#i141)"><rect x="62.52" y="847.33" width="692.77" height="617.96"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i142)"><circle cx="387.77" cy="883.11" r="6.83"/><circle cx="387.77" cy="1429.51" r="6.83"/><circle cx="582.91" cy="883.11" r="6.83"/><circle cx="582.91" cy="1429.51" r="6.83"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9"><rect x="111.31" y="1110.78" width="178.88" height="91.07"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9"><rect x="355.24" y="1019.71" width="113.83" height="104.08"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9"><rect x="355.24" y="1188.83" width="113.83" height="104.08"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9"><rect x="981.33" y="998.57" width="4.88" height="315.49"/><rect x="756.92" y="998.57" width="229.30" height="6.50"/><rect x="756.92" y="1307.55" width="229.30" height="16.26"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="995.97" y="945.55" width="13.01" height="4.88"/><rect x="999.22" y="929.29" width="6.50" height="16.26"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i151" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="981.66" y="928.97" width="41.63" height="8.78"/></g></mask>
-<clipPath id="i152"><rect x="755.29" y="988.81" width="582.18" height="8.13"/><rect x="987.19" y="1315.68" width="350.29" height="8.13"/><rect x="956.94" y="929.29" width="91.07" height="8.13"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i151)"><rect x="755.29" y="988.81" width="582.18" height="8.13"/><rect x="987.19" y="1315.68" width="350.29" height="8.13"/><rect x="956.94" y="929.29" width="91.07" height="8.13"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i152)"><rect x="981.66" y="928.97" width="41.63" height="8.78"/></g>
+<mask id="i153" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="981.66" y="928.97" width="41.63" height="8.78"/></g></mask>
+<clipPath id="i154"><rect x="755.29" y="988.81" width="582.18" height="8.13"/><rect x="987.19" y="1315.68" width="350.29" height="8.13"/><rect x="956.94" y="929.29" width="91.07" height="8.13"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i153)"><rect x="755.29" y="988.81" width="582.18" height="8.13"/><rect x="987.19" y="1315.68" width="350.29" height="8.13"/><rect x="956.94" y="929.29" width="91.07" height="8.13"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i154)"><rect x="981.66" y="928.97" width="41.63" height="8.78"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#2fa84f" stroke="#14532d" stroke-width="0.9"><rect x="1018.74" y="998.57" width="315.49" height="6.50"/><rect x="1018.74" y="1307.55" width="315.49" height="6.50"/><rect x="1317.96" y="998.57" width="16.26" height="315.49"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#3466c2" stroke="#14306b" stroke-width="0.9"><rect x="983.29" y="885.71" width="38.38" height="73.83"/><rect x="983.29" y="937.42" width="38.38" height="8.13"/></g>
 </g></g>
 <g fill="none" stroke="#14306b" stroke-dasharray="4 3" stroke-width="1.2"><rect x="958.49" y="966.04" width="87.97" height="13.01"/></g>
 <g fill="none" stroke="#4a4f57" stroke-dasharray="4 3" stroke-width="1.2"><rect x="990.38" y="1286.41" width="24.19" height="47.16"/></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="995.97" y="945.55" width="13.01" height="4.88"/><rect x="999.22" y="929.29" width="6.50" height="16.26"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="248.73" y="861.97" width="17.89" height="6.50"/><rect x="252.79" y="868.47" width="9.76" height="20.82"/><rect x="247.26" y="881.48" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="697.56" y="861.97" width="17.89" height="6.50"/><rect x="701.63" y="868.47" width="9.76" height="20.82"/><rect x="696.10" y="881.48" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="245.47" y="1006.70" width="17.89" height="8.13"/><rect x="249.54" y="966.37" width="9.76" height="40.33"/><rect x="244.01" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="304.02" y="1006.70" width="17.89" height="8.13"/><rect x="308.08" y="966.37" width="9.76" height="40.33"/><rect x="302.55" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="642.27" y="1006.70" width="17.89" height="8.13"/><rect x="646.33" y="966.37" width="9.76" height="40.33"/><rect x="640.81" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="700.81" y="1006.70" width="17.89" height="8.13"/><rect x="704.88" y="966.37" width="9.76" height="40.33"/><rect x="699.35" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
 <g fill="none" stroke="#1f3f80" stroke-dasharray="4 3" stroke-width="1.2"><rect x="740.78" y="979.05" width="279.29" height="320.36"/></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i171" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1107.20" width="16.26" height="98.22"/></g></mask>
-<clipPath id="i172"><rect x="238.16" y="1107.52" width="91.07" height="97.57"/><rect x="233.28" y="1193.71" width="100.83" height="11.38"/><rect x="233.28" y="1128.67" width="100.83" height="55.29"/><rect x="233.28" y="1107.52" width="100.83" height="11.38"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i171)"><rect x="238.16" y="1107.52" width="91.07" height="97.57"/><rect x="233.28" y="1193.71" width="100.83" height="11.38"/><rect x="233.28" y="1128.67" width="100.83" height="55.29"/><rect x="233.28" y="1107.52" width="100.83" height="11.38"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i172)"><rect x="275.56" y="1107.20" width="16.26" height="98.22"/></g>
+<mask id="i173" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1107.20" width="16.26" height="98.22"/></g></mask>
+<clipPath id="i174"><rect x="238.16" y="1107.52" width="91.07" height="97.57"/><rect x="233.28" y="1193.71" width="100.83" height="11.38"/><rect x="233.28" y="1128.67" width="100.83" height="55.29"/><rect x="233.28" y="1107.52" width="100.83" height="11.38"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i173)"><rect x="238.16" y="1107.52" width="91.07" height="97.57"/><rect x="233.28" y="1193.71" width="100.83" height="11.38"/><rect x="233.28" y="1128.67" width="100.83" height="55.29"/><rect x="233.28" y="1107.52" width="100.83" height="11.38"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i174)"><rect x="275.56" y="1107.20" width="16.26" height="98.22"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#262626" stroke="#000" stroke-width="0.9"><circle cx="334.10" cy="1123.79" r="4.88"/><circle cx="233.28" cy="1123.79" r="4.88"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#262626" stroke="#000" stroke-width="0.9"><circle cx="334.10" cy="1188.83" r="4.88"/><circle cx="233.28" cy="1188.83" r="4.88"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="275.56" y="923.76" width="16.26" height="422.82"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i179" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="983.61" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i180"><rect x="257.67" y="983.93" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i179)"><rect x="257.67" y="983.93" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i180)"><rect x="275.56" y="983.61" width="16.26" height="16.91"/></g>
+<mask id="i181" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="983.61" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i182"><rect x="257.67" y="983.93" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i181)"><rect x="257.67" y="983.93" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i182)"><rect x="275.56" y="983.61" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i181" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1312.10" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i182"><rect x="257.67" y="1312.43" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i181)"><rect x="257.67" y="1312.43" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i182)"><rect x="275.56" y="1312.10" width="16.26" height="16.91"/></g>
+<mask id="i183" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1312.10" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i184"><rect x="257.67" y="1312.43" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i183)"><rect x="257.67" y="1312.43" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i184)"><rect x="275.56" y="1312.10" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i183" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="967.34" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i184"><rect x="267.43" y="967.67" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i183)"><rect x="267.43" y="967.67" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i184)"><rect x="275.56" y="967.34" width="16.26" height="16.91"/></g>
+<mask id="i185" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="967.34" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i186"><rect x="267.43" y="967.67" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i185)"><rect x="267.43" y="967.67" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i186)"><rect x="275.56" y="967.34" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i185" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1328.36" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i186"><rect x="267.43" y="1328.69" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i185)"><rect x="267.43" y="1328.69" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i186)"><rect x="275.56" y="1328.36" width="16.26" height="16.91"/></g>
+<mask id="i187" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="1328.36" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i188"><rect x="267.43" y="1328.69" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i187)"><rect x="267.43" y="1328.69" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i188)"><rect x="275.56" y="1328.36" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i187" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="260.92" y="973.85" width="45.53" height="10.41"/><rect x="267.43" y="871.40" width="32.52" height="10.41"/></g></mask>
-<clipPath id="i188"><rect x="231.65" y="974.17" width="104.08" height="9.76"/><rect x="231.65" y="871.72" width="104.08" height="9.76"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i187)"><rect x="231.65" y="974.17" width="104.08" height="9.76"/><rect x="231.65" y="871.72" width="104.08" height="9.76"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i188)"><rect x="260.92" y="973.85" width="45.53" height="10.41"/><rect x="267.43" y="871.40" width="32.52" height="10.41"/></g>
+<mask id="i189" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="260.92" y="973.85" width="45.53" height="10.41"/><rect x="267.43" y="871.40" width="32.52" height="10.41"/></g></mask>
+<clipPath id="i190"><rect x="231.65" y="974.17" width="104.08" height="9.76"/><rect x="231.65" y="871.72" width="104.08" height="9.76"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i189)"><rect x="231.65" y="974.17" width="104.08" height="9.76"/><rect x="231.65" y="871.72" width="104.08" height="9.76"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i190)"><rect x="260.92" y="973.85" width="45.53" height="10.41"/><rect x="267.43" y="871.40" width="32.52" height="10.41"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#e6e9ee" stroke="#4a4f57" stroke-width="0.9"><rect x="212.14" y="809.93" width="91.07" height="61.80"/><rect x="246.29" y="868.47" width="22.77" height="3.25"/><rect x="269.05" y="871.72" width="29.27" height="4.88"/><rect x="275.56" y="876.60" width="16.26" height="27.65"/><rect x="195.87" y="814.81" width="19.51" height="52.04"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i191" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="879.85" width="16.26" height="87.82"/></g></mask>
-<clipPath id="i192"><rect x="252.79" y="883.11" width="61.80" height="81.31"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i191)"><rect x="252.79" y="883.11" width="61.80" height="81.31"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i192)"><rect x="275.56" y="879.85" width="16.26" height="87.82"/></g>
+<mask id="i193" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="275.56" y="879.85" width="16.26" height="87.82"/></g></mask>
+<clipPath id="i194"><rect x="252.79" y="883.11" width="61.80" height="81.31"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i193)"><rect x="252.79" y="883.11" width="61.80" height="81.31"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i194)"><rect x="275.56" y="879.85" width="16.26" height="87.82"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i193" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="257.52" y="983.61" width="52.35" height="16.59"/><rect x="267.44" y="1000.03" width="32.50" height="6.99"/><rect x="257.52" y="1312.43" width="52.35" height="16.59"/><rect x="267.44" y="1305.60" width="32.50" height="6.99"/><rect x="329.06" y="983.61" width="52.36" height="16.59"/><rect x="338.98" y="1000.03" width="32.52" height="6.99"/><rect x="329.06" y="1312.43" width="52.36" height="16.59"/><rect x="338.98" y="1305.60" width="32.52" height="6.99"/><rect x="654.30" y="983.61" width="52.36" height="16.59"/><rect x="664.22" y="1000.03" width="32.52" height="6.99"/><rect x="654.30" y="1312.43" width="52.36" height="16.59"/><rect x="664.22" y="1305.60" width="32.52" height="6.99"/><rect x="392.97" y="1148.83" width="75.46" height="8.78"/></g></mask>
-<clipPath id="i194"><rect x="70.66" y="983.93" width="674.88" height="22.77"/><rect x="70.66" y="1305.92" width="674.88" height="22.77"/><rect x="70.66" y="1006.70" width="13.01" height="299.22"/><rect x="371.50" y="1149.16" width="117.09" height="8.13"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i193)"><rect x="70.66" y="983.93" width="674.88" height="22.77"/><rect x="70.66" y="1305.92" width="674.88" height="22.77"/><rect x="70.66" y="1006.70" width="13.01" height="299.22"/><rect x="371.50" y="1149.16" width="117.09" height="8.13"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i194)"><rect x="257.52" y="983.61" width="52.35" height="16.59"/><rect x="267.44" y="1000.03" width="32.50" height="6.99"/><rect x="257.52" y="1312.43" width="52.35" height="16.59"/><rect x="267.44" y="1305.60" width="32.50" height="6.99"/><rect x="329.06" y="983.61" width="52.36" height="16.59"/><rect x="338.98" y="1000.03" width="32.52" height="6.99"/><rect x="329.06" y="1312.43" width="52.36" height="16.59"/><rect x="338.98" y="1305.60" width="32.52" height="6.99"/><rect x="654.30" y="983.61" width="52.36" height="16.59"/><rect x="664.22" y="1000.03" width="32.52" height="6.99"/><rect x="654.30" y="1312.43" width="52.36" height="16.59"/><rect x="664.22" y="1305.60" width="32.52" height="6.99"/><rect x="392.97" y="1148.83" width="75.46" height="8.78"/></g>
+<mask id="i195" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="257.52" y="983.61" width="52.35" height="16.59"/><rect x="267.44" y="1000.03" width="32.50" height="6.99"/><rect x="257.52" y="1312.43" width="52.35" height="16.59"/><rect x="267.44" y="1305.60" width="32.50" height="6.99"/><rect x="329.06" y="983.61" width="52.36" height="16.59"/><rect x="338.98" y="1000.03" width="32.52" height="6.99"/><rect x="329.06" y="1312.43" width="52.36" height="16.59"/><rect x="338.98" y="1305.60" width="32.52" height="6.99"/><rect x="654.30" y="983.61" width="52.36" height="16.59"/><rect x="664.22" y="1000.03" width="32.52" height="6.99"/><rect x="654.30" y="1312.43" width="52.36" height="16.59"/><rect x="664.22" y="1305.60" width="32.52" height="6.99"/><rect x="392.97" y="1148.83" width="75.46" height="8.78"/></g></mask>
+<clipPath id="i196"><rect x="70.66" y="983.93" width="674.88" height="22.77"/><rect x="70.66" y="1305.92" width="674.88" height="22.77"/><rect x="70.66" y="1006.70" width="13.01" height="299.22"/><rect x="371.50" y="1149.16" width="117.09" height="8.13"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i195)"><rect x="70.66" y="983.93" width="674.88" height="22.77"/><rect x="70.66" y="1305.92" width="674.88" height="22.77"/><rect x="70.66" y="1006.70" width="13.01" height="299.22"/><rect x="371.50" y="1149.16" width="117.09" height="8.13"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i196)"><rect x="257.52" y="983.61" width="52.35" height="16.59"/><rect x="267.44" y="1000.03" width="32.50" height="6.99"/><rect x="257.52" y="1312.43" width="52.35" height="16.59"/><rect x="267.44" y="1305.60" width="32.50" height="6.99"/><rect x="329.06" y="983.61" width="52.36" height="16.59"/><rect x="338.98" y="1000.03" width="32.52" height="6.99"/><rect x="329.06" y="1312.43" width="52.36" height="16.59"/><rect x="338.98" y="1305.60" width="32.52" height="6.99"/><rect x="654.30" y="983.61" width="52.36" height="16.59"/><rect x="664.22" y="1000.03" width="32.52" height="6.99"/><rect x="654.30" y="1312.43" width="52.36" height="16.59"/><rect x="664.22" y="1305.60" width="32.52" height="6.99"/><rect x="392.97" y="1148.83" width="75.46" height="8.78"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i195" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1061.67" width="16.26" height="26.67"/></g></mask>
-<clipPath id="i196"><rect x="309.71" y="1061.99" width="91.07" height="26.02"/><rect x="303.20" y="1079.88" width="104.08" height="8.13"/><rect x="303.20" y="1061.99" width="104.08" height="8.13"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i195)"><rect x="309.71" y="1061.99" width="91.07" height="26.02"/><rect x="303.20" y="1079.88" width="104.08" height="8.13"/><rect x="303.20" y="1061.99" width="104.08" height="8.13"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i196)"><rect x="347.11" y="1061.67" width="16.26" height="26.67"/></g>
+<mask id="i197" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1061.67" width="16.26" height="26.67"/></g></mask>
+<clipPath id="i198"><rect x="309.71" y="1061.99" width="91.07" height="26.02"/><rect x="303.20" y="1079.88" width="104.08" height="8.13"/><rect x="303.20" y="1061.99" width="104.08" height="8.13"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i197)"><rect x="309.71" y="1061.99" width="91.07" height="26.02"/><rect x="303.20" y="1079.88" width="104.08" height="8.13"/><rect x="303.20" y="1061.99" width="104.08" height="8.13"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i198)"><rect x="347.11" y="1061.67" width="16.26" height="26.67"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i197" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1224.29" width="16.26" height="26.67"/></g></mask>
-<clipPath id="i198"><rect x="309.71" y="1224.61" width="91.07" height="26.02"/><rect x="303.20" y="1242.50" width="104.08" height="8.13"/><rect x="303.20" y="1224.61" width="104.08" height="8.13"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i197)"><rect x="309.71" y="1224.61" width="91.07" height="26.02"/><rect x="303.20" y="1242.50" width="104.08" height="8.13"/><rect x="303.20" y="1224.61" width="104.08" height="8.13"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i198)"><rect x="347.11" y="1224.29" width="16.26" height="26.67"/></g>
+<mask id="i199" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1224.29" width="16.26" height="26.67"/></g></mask>
+<clipPath id="i200"><rect x="309.71" y="1224.61" width="91.07" height="26.02"/><rect x="303.20" y="1242.50" width="104.08" height="8.13"/><rect x="303.20" y="1224.61" width="104.08" height="8.13"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i199)"><rect x="309.71" y="1224.61" width="91.07" height="26.02"/><rect x="303.20" y="1242.50" width="104.08" height="8.13"/><rect x="303.20" y="1224.61" width="104.08" height="8.13"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i200)"><rect x="347.11" y="1224.29" width="16.26" height="26.67"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="347.11" y="966.04" width="16.26" height="380.53"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i201" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="983.61" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i202"><rect x="329.22" y="983.93" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i201)"><rect x="329.22" y="983.93" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i202)"><rect x="347.11" y="983.61" width="16.26" height="16.91"/></g>
+<mask id="i203" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="983.61" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i204"><rect x="329.22" y="983.93" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i203)"><rect x="329.22" y="983.93" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i204)"><rect x="347.11" y="983.61" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i203" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1312.10" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i204"><rect x="329.22" y="1312.43" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i203)"><rect x="329.22" y="1312.43" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i204)"><rect x="347.11" y="1312.10" width="16.26" height="16.91"/></g>
+<mask id="i205" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1312.10" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i206"><rect x="329.22" y="1312.43" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i205)"><rect x="329.22" y="1312.43" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i206)"><rect x="347.11" y="1312.10" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i205" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="967.34" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i206"><rect x="338.98" y="967.67" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i205)"><rect x="338.98" y="967.67" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i206)"><rect x="347.11" y="967.34" width="16.26" height="16.91"/></g>
+<mask id="i207" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="967.34" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i208"><rect x="338.98" y="967.67" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i207)"><rect x="338.98" y="967.67" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i208)"><rect x="347.11" y="967.34" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i207" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1328.36" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i208"><rect x="338.98" y="1328.69" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i207)"><rect x="338.98" y="1328.69" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i208)"><rect x="347.11" y="1328.36" width="16.26" height="16.91"/></g>
+<mask id="i209" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="347.11" y="1328.36" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i210"><rect x="338.98" y="1328.69" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i209)"><rect x="338.98" y="1328.69" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i210)"><rect x="347.11" y="1328.36" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i209" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1061.67" width="16.26" height="26.67"/></g></mask>
-<clipPath id="i210"><rect x="634.95" y="1061.99" width="91.07" height="26.02"/><rect x="628.45" y="1079.88" width="104.08" height="8.13"/><rect x="628.45" y="1061.99" width="104.08" height="8.13"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i209)"><rect x="634.95" y="1061.99" width="91.07" height="26.02"/><rect x="628.45" y="1079.88" width="104.08" height="8.13"/><rect x="628.45" y="1061.99" width="104.08" height="8.13"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i210)"><rect x="672.35" y="1061.67" width="16.26" height="26.67"/></g>
+<mask id="i211" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1061.67" width="16.26" height="26.67"/></g></mask>
+<clipPath id="i212"><rect x="634.95" y="1061.99" width="91.07" height="26.02"/><rect x="628.45" y="1079.88" width="104.08" height="8.13"/><rect x="628.45" y="1061.99" width="104.08" height="8.13"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i211)"><rect x="634.95" y="1061.99" width="91.07" height="26.02"/><rect x="628.45" y="1079.88" width="104.08" height="8.13"/><rect x="628.45" y="1061.99" width="104.08" height="8.13"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i212)"><rect x="672.35" y="1061.67" width="16.26" height="26.67"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i211" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1224.29" width="16.26" height="26.67"/></g></mask>
-<clipPath id="i212"><rect x="634.95" y="1224.61" width="91.07" height="26.02"/><rect x="628.45" y="1242.50" width="104.08" height="8.13"/><rect x="628.45" y="1224.61" width="104.08" height="8.13"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i211)"><rect x="634.95" y="1224.61" width="91.07" height="26.02"/><rect x="628.45" y="1242.50" width="104.08" height="8.13"/><rect x="628.45" y="1224.61" width="104.08" height="8.13"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i212)"><rect x="672.35" y="1224.29" width="16.26" height="26.67"/></g>
+<mask id="i213" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1224.29" width="16.26" height="26.67"/></g></mask>
+<clipPath id="i214"><rect x="634.95" y="1224.61" width="91.07" height="26.02"/><rect x="628.45" y="1242.50" width="104.08" height="8.13"/><rect x="628.45" y="1224.61" width="104.08" height="8.13"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i213)"><rect x="634.95" y="1224.61" width="91.07" height="26.02"/><rect x="628.45" y="1242.50" width="104.08" height="8.13"/><rect x="628.45" y="1224.61" width="104.08" height="8.13"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i214)"><rect x="672.35" y="1224.29" width="16.26" height="26.67"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="672.35" y="923.76" width="16.26" height="422.82"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i215" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="983.61" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i216"><rect x="654.47" y="983.93" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i215)"><rect x="654.47" y="983.93" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i216)"><rect x="672.35" y="983.61" width="16.26" height="16.91"/></g>
+<mask id="i217" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="983.61" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i218"><rect x="654.47" y="983.93" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i217)"><rect x="654.47" y="983.93" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i218)"><rect x="672.35" y="983.61" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i217" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1312.10" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i218"><rect x="654.47" y="1312.43" width="52.04" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i217)"><rect x="654.47" y="1312.43" width="52.04" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i218)"><rect x="672.35" y="1312.10" width="16.26" height="16.91"/></g>
+<mask id="i219" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1312.10" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i220"><rect x="654.47" y="1312.43" width="52.04" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i219)"><rect x="654.47" y="1312.43" width="52.04" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i220)"><rect x="672.35" y="1312.10" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i219" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="967.34" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i220"><rect x="664.22" y="967.67" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i219)"><rect x="664.22" y="967.67" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i220)"><rect x="672.35" y="967.34" width="16.26" height="16.91"/></g>
+<mask id="i221" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="967.34" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i222"><rect x="664.22" y="967.67" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i221)"><rect x="664.22" y="967.67" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i222)"><rect x="672.35" y="967.34" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i221" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1328.36" width="16.26" height="16.91"/></g></mask>
-<clipPath id="i222"><rect x="664.22" y="1328.69" width="32.52" height="16.26"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i221)"><rect x="664.22" y="1328.69" width="32.52" height="16.26"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i222)"><rect x="672.35" y="1328.36" width="16.26" height="16.91"/></g>
+<mask id="i223" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="1328.36" width="16.26" height="16.91"/></g></mask>
+<clipPath id="i224"><rect x="664.22" y="1328.69" width="32.52" height="16.26"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i223)"><rect x="664.22" y="1328.69" width="32.52" height="16.26"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i224)"><rect x="672.35" y="1328.36" width="16.26" height="16.91"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i223" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="657.72" y="973.85" width="45.53" height="10.41"/><rect x="664.22" y="871.40" width="32.52" height="10.41"/></g></mask>
-<clipPath id="i224"><rect x="628.45" y="974.17" width="104.08" height="9.76"/><rect x="628.45" y="871.72" width="104.08" height="9.76"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i223)"><rect x="628.45" y="974.17" width="104.08" height="9.76"/><rect x="628.45" y="871.72" width="104.08" height="9.76"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i224)"><rect x="657.72" y="973.85" width="45.53" height="10.41"/><rect x="664.22" y="871.40" width="32.52" height="10.41"/></g>
+<mask id="i225" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="657.72" y="973.85" width="45.53" height="10.41"/><rect x="664.22" y="871.40" width="32.52" height="10.41"/></g></mask>
+<clipPath id="i226"><rect x="628.45" y="974.17" width="104.08" height="9.76"/><rect x="628.45" y="871.72" width="104.08" height="9.76"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i225)"><rect x="628.45" y="974.17" width="104.08" height="9.76"/><rect x="628.45" y="871.72" width="104.08" height="9.76"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i226)"><rect x="657.72" y="973.85" width="45.53" height="10.41"/><rect x="664.22" y="871.40" width="32.52" height="10.41"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#e6e9ee" stroke="#4a4f57" stroke-width="0.9"><rect x="660.97" y="809.93" width="91.07" height="61.80"/><rect x="695.12" y="868.47" width="22.77" height="3.25"/><rect x="665.85" y="871.72" width="29.27" height="4.88"/><rect x="672.35" y="876.60" width="16.26" height="27.65"/><rect x="748.79" y="814.81" width="19.51" height="52.04"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i227" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="879.85" width="16.26" height="87.82"/></g></mask>
-<clipPath id="i228"><rect x="649.59" y="883.11" width="61.80" height="81.31"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i227)"><rect x="649.59" y="883.11" width="61.80" height="81.31"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i228)"><rect x="672.35" y="879.85" width="16.26" height="87.82"/></g>
+<mask id="i229" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="672.35" y="879.85" width="16.26" height="87.82"/></g></mask>
+<clipPath id="i230"><rect x="649.59" y="883.11" width="61.80" height="81.31"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i229)"><rect x="649.59" y="883.11" width="61.80" height="81.31"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i230)"><rect x="672.35" y="879.85" width="16.26" height="87.82"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i229" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="382.40" y="1140.70" width="7.16" height="8.78"/><rect x="471.84" y="1140.70" width="7.16" height="8.78"/></g></mask>
-<clipPath id="i230"><rect x="394.60" y="1127.04" width="72.20" height="73.83"/><rect x="378.33" y="1141.02" width="104.73" height="8.13"/><rect x="405.98" y="1115.66" width="15.61" height="11.38"/></clipPath>
-<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i229)"><rect x="394.60" y="1127.04" width="72.20" height="73.83"/><rect x="378.33" y="1141.02" width="104.73" height="8.13"/><rect x="405.98" y="1115.66" width="15.61" height="11.38"/></g>
-<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i230)"><rect x="382.40" y="1140.70" width="7.16" height="8.78"/><rect x="471.84" y="1140.70" width="7.16" height="8.78"/></g>
+<mask id="i231" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="382.40" y="1140.70" width="7.16" height="8.78"/><rect x="471.84" y="1140.70" width="7.16" height="8.78"/></g></mask>
+<clipPath id="i232"><rect x="394.60" y="1127.04" width="72.20" height="73.83"/><rect x="378.33" y="1141.02" width="104.73" height="8.13"/><rect x="405.98" y="1115.66" width="15.61" height="11.38"/></clipPath>
+<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i231)"><rect x="394.60" y="1127.04" width="72.20" height="73.83"/><rect x="378.33" y="1141.02" width="104.73" height="8.13"/><rect x="405.98" y="1115.66" width="15.61" height="11.38"/></g>
+<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i232)"><rect x="382.40" y="1140.70" width="7.16" height="8.78"/><rect x="471.84" y="1140.70" width="7.16" height="8.78"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="382.73" y="1141.02" width="6.50" height="16.26"/><rect x="379.47" y="1136.15" width="13.01" height="4.88"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="472.17" y="1141.02" width="6.50" height="16.26"/><rect x="468.92" y="1136.15" width="13.01" height="4.88"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
-<mask id="i235" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="405.98" y="1110.78" width="15.61" height="17.89"/></g></mask>
-<clipPath id="i236"><rect x="402.40" y="1114.03" width="22.77" height="11.38"/><rect x="413.79" y="1114.03" width="52.04" height="4.88"/></clipPath>
-<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i235)"><rect x="402.40" y="1114.03" width="22.77" height="11.38"/><rect x="413.79" y="1114.03" width="52.04" height="4.88"/></g>
-<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i236)"><rect x="405.98" y="1110.78" width="15.61" height="17.89"/></g>
+<mask id="i237" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="405.98" y="1110.78" width="15.61" height="17.89"/></g></mask>
+<clipPath id="i238"><rect x="402.40" y="1114.03" width="22.77" height="11.38"/><rect x="413.79" y="1114.03" width="52.04" height="4.88"/></clipPath>
+<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i237)"><rect x="402.40" y="1114.03" width="22.77" height="11.38"/><rect x="413.79" y="1114.03" width="52.04" height="4.88"/></g>
+<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i238)"><rect x="405.98" y="1110.78" width="15.61" height="17.89"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><circle cx="488.59" cy="1188.83" r="4.88"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="235.72" y="1006.70" width="17.89" height="8.13"/><rect x="239.78" y="966.37" width="9.76" height="40.33"/><rect x="234.25" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="313.77" y="1006.70" width="17.89" height="8.13"/><rect x="317.84" y="966.37" width="9.76" height="40.33"/><rect x="312.31" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="632.51" y="1006.70" width="17.89" height="8.13"/><rect x="636.58" y="966.37" width="9.76" height="40.33"/><rect x="631.05" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="710.57" y="1006.70" width="17.89" height="8.13"/><rect x="714.64" y="966.37" width="9.76" height="40.33"/><rect x="709.11" y="966.37" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9"><rect x="560.47" y="1172.25" width="18.86" height="33.17"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9"><rect x="587.79" y="1133.54" width="9.76" height="45.53"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="355.24" cy="1075.00" r="4.88"/><circle cx="355.24" cy="1075.00" r="4.88"/><circle cx="680.49" cy="1075.00" r="4.88"/><circle cx="680.49" cy="1075.00" r="4.88"/><rect x="355.24" y="1070.12" width="325.24" height="9.76"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="355.24" cy="1237.62" r="4.88"/><circle cx="355.24" cy="1237.62" r="4.88"/><circle cx="680.49" cy="1237.62" r="4.88"/><circle cx="680.49" cy="1237.62" r="4.88"/><rect x="355.24" y="1232.74" width="325.24" height="9.76"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#e9cf98" stroke="#8a6a2e" stroke-width="0.9"><rect x="382.89" y="1013.20" width="204.90" height="286.21"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="248.73" y="861.97" width="17.89" height="6.50"/><rect x="252.79" y="868.47" width="9.76" height="20.82"/><rect x="247.26" y="881.48" width="20.82" height="7.81"/></g>
 </g></g>
-<g clip-path="url(#i138)">
+<g clip-path="url(#i140)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="697.56" y="861.97" width="17.89" height="6.50"/><rect x="701.63" y="868.47" width="9.76" height="20.82"/><rect x="696.10" y="881.48" width="20.82" height="7.81"/></g>
 </g></g>
@@ -884,93 +891,93 @@
 <text x="733.3" y="1160.3" font-size="12" fill="#b0306a" text-anchor="start" paint-order="stroke" stroke="#fff" stroke-width="3">between walls 92</text>
 <rect x="30.0" y="745.0" width="1340.0" height="660.0" fill="none" stroke="#ccc"/>
 <text x="30.0" y="1450.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">3. Cross-sections through the three shafts, looking back toward the hopper (+y, the motor side, on the right). Each chain: wall pocket - bearing - collar - wheel - ... - coupler - motor</text>
-<clipPath id="i261"><rect x="30.0" y="1474.0" width="1340.0" height="330.0"/></clipPath>
+<clipPath id="i263"><rect x="30.0" y="1474.0" width="1340.0" height="330.0"/></clipPath>
 <text x="40.0" y="1496.0" font-size="15" fill="#222" text-anchor="start" font-weight="bold">A-A: feed roller (x = -62)</text>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9"><rect x="132.21" y="1939.88" width="922.06" height="19.41"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i264" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="1588.77" width="24.75" height="94.31"/><rect x="815.99" y="1603.57" width="10.43" height="48.53"/><rect x="335.54" y="1588.77" width="24.75" height="94.31"/><rect x="360.05" y="1603.57" width="10.43" height="48.53"/><rect x="513.16" y="1546.31" width="160.15" height="20.38"/></g></mask>
-<clipPath id="i265"><rect x="336.03" y="1546.79" width="514.41" height="19.41"/><rect x="816.47" y="1546.79" width="33.97" height="393.09"/><rect x="336.03" y="1546.79" width="33.97" height="393.09"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i264)"><rect x="336.03" y="1546.79" width="514.41" height="19.41"/><rect x="816.47" y="1546.79" width="33.97" height="393.09"/><rect x="336.03" y="1546.79" width="33.97" height="393.09"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i265)"><rect x="826.18" y="1588.77" width="24.75" height="94.31"/><rect x="815.99" y="1603.57" width="10.43" height="48.53"/><rect x="335.54" y="1588.77" width="24.75" height="94.31"/><rect x="360.05" y="1603.57" width="10.43" height="48.53"/><rect x="513.16" y="1546.31" width="160.15" height="20.38"/></g>
+<mask id="i266" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="1588.77" width="24.75" height="94.31"/><rect x="815.99" y="1603.57" width="10.43" height="48.53"/><rect x="335.54" y="1588.77" width="24.75" height="94.31"/><rect x="360.05" y="1603.57" width="10.43" height="48.53"/><rect x="513.16" y="1546.31" width="160.15" height="20.38"/></g></mask>
+<clipPath id="i267"><rect x="336.03" y="1546.79" width="514.41" height="19.41"/><rect x="816.47" y="1546.79" width="33.97" height="393.09"/><rect x="336.03" y="1546.79" width="33.97" height="393.09"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i266)"><rect x="336.03" y="1546.79" width="514.41" height="19.41"/><rect x="816.47" y="1546.79" width="33.97" height="393.09"/><rect x="336.03" y="1546.79" width="33.97" height="393.09"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i267)"><rect x="826.18" y="1588.77" width="24.75" height="94.31"/><rect x="815.99" y="1603.57" width="10.43" height="48.53"/><rect x="335.54" y="1588.77" width="24.75" height="94.31"/><rect x="360.05" y="1603.57" width="10.43" height="48.53"/><rect x="513.16" y="1546.31" width="160.15" height="20.38"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9"><rect x="811.62" y="1304.15" width="19.41" height="242.65"/><rect x="355.44" y="1304.15" width="19.41" height="242.65"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#e9cf98" stroke="#8a6a2e" stroke-width="0.9"><rect x="379.71" y="1394.90" width="427.06" height="150.44"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i270" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="519.96" y="1615.71" width="146.56" height="24.26"/></g></mask>
-<clipPath id="i271"><rect x="520.44" y="1559.90" width="145.59" height="135.88"/><rect x="520.44" y="1552.62" width="16.99" height="150.44"/><rect x="551.99" y="1552.62" width="82.50" height="150.44"/><rect x="649.04" y="1552.62" width="16.99" height="150.44"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i270)"><rect x="520.44" y="1559.90" width="145.59" height="135.88"/><rect x="520.44" y="1552.62" width="16.99" height="150.44"/><rect x="551.99" y="1552.62" width="82.50" height="150.44"/><rect x="649.04" y="1552.62" width="16.99" height="150.44"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i271)"><rect x="519.96" y="1615.71" width="146.56" height="24.26"/></g>
+<mask id="i272" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="519.96" y="1615.71" width="146.56" height="24.26"/></g></mask>
+<clipPath id="i273"><rect x="520.44" y="1559.90" width="145.59" height="135.88"/><rect x="520.44" y="1552.62" width="16.99" height="150.44"/><rect x="551.99" y="1552.62" width="82.50" height="150.44"/><rect x="649.04" y="1552.62" width="16.99" height="150.44"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i272)"><rect x="520.44" y="1559.90" width="145.59" height="135.88"/><rect x="520.44" y="1552.62" width="16.99" height="150.44"/><rect x="551.99" y="1552.62" width="82.50" height="150.44"/><rect x="649.04" y="1552.62" width="16.99" height="150.44"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i273)"><rect x="519.96" y="1615.71" width="146.56" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i272" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1593.87" width="15.53" height="67.94"/><rect x="1002.82" y="1603.57" width="15.53" height="48.53"/></g></mask>
-<clipPath id="i273"><rect x="850.44" y="1508.94" width="14.56" height="237.79"/><rect x="865.00" y="1508.94" width="138.31" height="14.56"/><rect x="865.00" y="1732.18" width="138.31" height="14.56"/><rect x="1003.31" y="1508.94" width="14.56" height="237.79"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i272)"><rect x="850.44" y="1508.94" width="14.56" height="237.79"/><rect x="865.00" y="1508.94" width="138.31" height="14.56"/><rect x="865.00" y="1732.18" width="138.31" height="14.56"/><rect x="1003.31" y="1508.94" width="14.56" height="237.79"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i273)"><rect x="849.96" y="1593.87" width="15.53" height="67.94"/><rect x="1002.82" y="1603.57" width="15.53" height="48.53"/></g>
+<mask id="i274" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1593.87" width="15.53" height="67.94"/><rect x="1002.82" y="1603.57" width="15.53" height="48.53"/></g></mask>
+<clipPath id="i275"><rect x="850.44" y="1508.94" width="14.56" height="237.79"/><rect x="865.00" y="1508.94" width="138.31" height="14.56"/><rect x="865.00" y="1732.18" width="138.31" height="14.56"/><rect x="1003.31" y="1508.94" width="14.56" height="237.79"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i274)"><rect x="850.44" y="1508.94" width="14.56" height="237.79"/><rect x="865.00" y="1508.94" width="138.31" height="14.56"/><rect x="865.00" y="1732.18" width="138.31" height="14.56"/><rect x="1003.31" y="1508.94" width="14.56" height="237.79"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i275)"><rect x="849.96" y="1593.87" width="15.53" height="67.94"/><rect x="1002.82" y="1603.57" width="15.53" height="48.53"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#262626" stroke="#000" stroke-width="0.9"><circle cx="641.76" cy="1552.62" r="7.28"/><circle cx="641.76" cy="1703.06" r="7.28"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#262626" stroke="#000" stroke-width="0.9"><circle cx="544.71" cy="1552.62" r="7.28"/><circle cx="544.71" cy="1703.06" r="7.28"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="309.34" y="1615.71" width="630.88" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i280" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="1615.71" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i281"><rect x="826.18" y="1589.01" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i280)"><rect x="826.18" y="1589.01" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i281)"><rect x="825.69" y="1615.71" width="25.24" height="24.26"/></g>
+<mask id="i282" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="1615.71" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i283"><rect x="826.18" y="1589.01" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i282)"><rect x="826.18" y="1589.01" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i283)"><rect x="825.69" y="1615.71" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i282" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="1615.71" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i283"><rect x="336.03" y="1589.01" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i282)"><rect x="336.03" y="1589.01" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i283)"><rect x="335.54" y="1615.71" width="25.24" height="24.26"/></g>
+<mask id="i284" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="1615.71" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i285"><rect x="336.03" y="1589.01" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i284)"><rect x="336.03" y="1589.01" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i285)"><rect x="335.54" y="1615.71" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i284" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1615.71" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i285"><rect x="850.44" y="1603.57" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i284)"><rect x="850.44" y="1603.57" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i285)"><rect x="849.96" y="1615.71" width="25.24" height="24.26"/></g>
+<mask id="i286" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1615.71" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i287"><rect x="850.44" y="1603.57" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i286)"><rect x="850.44" y="1603.57" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i287)"><rect x="849.96" y="1615.71" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i286" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="1615.71" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i287"><rect x="311.76" y="1603.57" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i286)"><rect x="311.76" y="1603.57" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i287)"><rect x="311.28" y="1615.71" width="25.24" height="24.26"/></g>
+<mask id="i288" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="1615.71" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i289"><rect x="311.76" y="1603.57" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i288)"><rect x="311.76" y="1603.57" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i289)"><rect x="311.28" y="1615.71" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#e6e9ee" stroke="#4a4f57" stroke-width="0.9"><rect x="1017.87" y="1572.08" width="92.21" height="111.51"/><rect x="1010.59" y="1606.00" width="7.28" height="43.68"/><rect x="969.34" y="1615.71" width="41.25" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
-<mask id="i290" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="874.71" y="1615.71" width="131.03" height="24.26"/></g></mask>
-<clipPath id="i291"><rect x="879.56" y="1581.74" width="121.32" height="92.21"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i290)"><rect x="879.56" y="1581.74" width="121.32" height="92.21"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i291)"><rect x="874.71" y="1615.71" width="131.03" height="24.26"/></g>
+<mask id="i292" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="874.71" y="1615.71" width="131.03" height="24.26"/></g></mask>
+<clipPath id="i293"><rect x="879.56" y="1581.74" width="121.32" height="92.21"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i292)"><rect x="879.56" y="1581.74" width="121.32" height="92.21"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i293)"><rect x="874.71" y="1615.71" width="131.03" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i261)">
+<g clip-path="url(#i263)">
 <g>
 <g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9"><rect x="525.29" y="1876.79" width="135.88" height="63.09"/></g>
 </g></g>
@@ -1013,70 +1020,70 @@
 <line x1="336.0" y1="1799.1" x2="850.4" y2="1799.1" stroke="#b0306a" stroke-width="1.2" marker-start="url(#arr)" marker-end="url(#arr)"/>
 <text x="593.2" y="1795.1" font-size="12" fill="#b0306a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="3">walls 106 outside</text>
 <rect x="30.0" y="1474.0" width="1340.0" height="330.0" fill="none" stroke="#ccc"/>
-<clipPath id="i294"><rect x="30.0" y="1824.0" width="1340.0" height="330.0"/></clipPath>
+<clipPath id="i296"><rect x="30.0" y="1824.0" width="1340.0" height="330.0"/></clipPath>
 <text x="40.0" y="1846.0" font-size="15" fill="#222" text-anchor="start" font-weight="bold">B-B: belt idler (x = -40)</text>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
 <g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9"><rect x="132.21" y="2289.88" width="922.06" height="19.41"/><rect x="889.26" y="1616.29" width="48.53" height="673.59"/><rect x="248.68" y="1616.29" width="48.53" height="673.59"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i297" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="1937.80" width="24.75" height="94.31"/><rect x="815.99" y="1952.60" width="10.43" height="48.53"/><rect x="335.54" y="1937.80" width="24.75" height="94.31"/><rect x="360.05" y="1952.60" width="10.43" height="48.53"/><rect x="690.29" y="1896.31" width="48.53" height="20.38"/><rect x="447.65" y="1896.31" width="48.53" height="20.38"/></g></mask>
-<clipPath id="i298"><rect x="336.03" y="1896.79" width="514.41" height="19.41"/><rect x="816.47" y="1896.79" width="33.97" height="393.09"/><rect x="336.03" y="1896.79" width="33.97" height="393.09"/><rect x="811.62" y="1872.53" width="12.13" height="24.26"/><rect x="362.72" y="1872.53" width="12.13" height="24.26"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i297)"><rect x="336.03" y="1896.79" width="514.41" height="19.41"/><rect x="816.47" y="1896.79" width="33.97" height="393.09"/><rect x="336.03" y="1896.79" width="33.97" height="393.09"/><rect x="811.62" y="1872.53" width="12.13" height="24.26"/><rect x="362.72" y="1872.53" width="12.13" height="24.26"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i298)"><rect x="826.18" y="1937.80" width="24.75" height="94.31"/><rect x="815.99" y="1952.60" width="10.43" height="48.53"/><rect x="335.54" y="1937.80" width="24.75" height="94.31"/><rect x="360.05" y="1952.60" width="10.43" height="48.53"/><rect x="690.29" y="1896.31" width="48.53" height="20.38"/><rect x="447.65" y="1896.31" width="48.53" height="20.38"/></g>
+<mask id="i299" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="1937.80" width="24.75" height="94.31"/><rect x="815.99" y="1952.60" width="10.43" height="48.53"/><rect x="335.54" y="1937.80" width="24.75" height="94.31"/><rect x="360.05" y="1952.60" width="10.43" height="48.53"/><rect x="690.29" y="1896.31" width="48.53" height="20.38"/><rect x="447.65" y="1896.31" width="48.53" height="20.38"/></g></mask>
+<clipPath id="i300"><rect x="336.03" y="1896.79" width="514.41" height="19.41"/><rect x="816.47" y="1896.79" width="33.97" height="393.09"/><rect x="336.03" y="1896.79" width="33.97" height="393.09"/><rect x="811.62" y="1872.53" width="12.13" height="24.26"/><rect x="362.72" y="1872.53" width="12.13" height="24.26"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i299)"><rect x="336.03" y="1896.79" width="514.41" height="19.41"/><rect x="816.47" y="1896.79" width="33.97" height="393.09"/><rect x="336.03" y="1896.79" width="33.97" height="393.09"/><rect x="811.62" y="1872.53" width="12.13" height="24.26"/><rect x="362.72" y="1872.53" width="12.13" height="24.26"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i300)"><rect x="826.18" y="1937.80" width="24.75" height="94.31"/><rect x="815.99" y="1952.60" width="10.43" height="48.53"/><rect x="335.54" y="1937.80" width="24.75" height="94.31"/><rect x="360.05" y="1952.60" width="10.43" height="48.53"/><rect x="690.29" y="1896.31" width="48.53" height="20.38"/><rect x="447.65" y="1896.31" width="48.53" height="20.38"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i299" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="694.66" y="1964.74" width="39.79" height="24.26"/></g></mask>
-<clipPath id="i300"><rect x="695.15" y="1908.93" width="38.82" height="135.88"/><rect x="695.15" y="1899.22" width="12.13" height="155.29"/><rect x="721.84" y="1899.22" width="12.13" height="155.29"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i299)"><rect x="695.15" y="1908.93" width="38.82" height="135.88"/><rect x="695.15" y="1899.22" width="12.13" height="155.29"/><rect x="721.84" y="1899.22" width="12.13" height="155.29"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i300)"><rect x="694.66" y="1964.74" width="39.79" height="24.26"/></g>
+<mask id="i301" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="694.66" y="1964.74" width="39.79" height="24.26"/></g></mask>
+<clipPath id="i302"><rect x="695.15" y="1908.93" width="38.82" height="135.88"/><rect x="695.15" y="1899.22" width="12.13" height="155.29"/><rect x="721.84" y="1899.22" width="12.13" height="155.29"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i301)"><rect x="695.15" y="1908.93" width="38.82" height="135.88"/><rect x="695.15" y="1899.22" width="12.13" height="155.29"/><rect x="721.84" y="1899.22" width="12.13" height="155.29"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i302)"><rect x="694.66" y="1964.74" width="39.79" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i301" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="452.01" y="1964.74" width="39.79" height="24.26"/></g></mask>
-<clipPath id="i302"><rect x="452.50" y="1908.93" width="38.82" height="135.88"/><rect x="452.50" y="1899.22" width="12.13" height="155.29"/><rect x="479.19" y="1899.22" width="12.13" height="155.29"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i301)"><rect x="452.50" y="1908.93" width="38.82" height="135.88"/><rect x="452.50" y="1899.22" width="12.13" height="155.29"/><rect x="479.19" y="1899.22" width="12.13" height="155.29"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i302)"><rect x="452.01" y="1964.74" width="39.79" height="24.26"/></g>
+<mask id="i303" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="452.01" y="1964.74" width="39.79" height="24.26"/></g></mask>
+<clipPath id="i304"><rect x="452.50" y="1908.93" width="38.82" height="135.88"/><rect x="452.50" y="1899.22" width="12.13" height="155.29"/><rect x="479.19" y="1899.22" width="12.13" height="155.29"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i303)"><rect x="452.50" y="1908.93" width="38.82" height="135.88"/><rect x="452.50" y="1899.22" width="12.13" height="155.29"/><rect x="479.19" y="1899.22" width="12.13" height="155.29"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i304)"><rect x="452.01" y="1964.74" width="39.79" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="309.34" y="1964.74" width="567.79" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i305" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="1964.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i306"><rect x="826.18" y="1938.04" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i305)"><rect x="826.18" y="1938.04" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i306)"><rect x="825.69" y="1964.74" width="25.24" height="24.26"/></g>
+<mask id="i307" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="1964.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i308"><rect x="826.18" y="1938.04" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i307)"><rect x="826.18" y="1938.04" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i308)"><rect x="825.69" y="1964.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i307" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="1964.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i308"><rect x="336.03" y="1938.04" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i307)"><rect x="336.03" y="1938.04" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i308)"><rect x="335.54" y="1964.74" width="25.24" height="24.26"/></g>
+<mask id="i309" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="1964.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i310"><rect x="336.03" y="1938.04" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i309)"><rect x="336.03" y="1938.04" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i310)"><rect x="335.54" y="1964.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i309" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1964.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i310"><rect x="850.44" y="1952.60" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i309)"><rect x="850.44" y="1952.60" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i310)"><rect x="849.96" y="1964.74" width="25.24" height="24.26"/></g>
+<mask id="i311" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="1964.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i312"><rect x="850.44" y="1952.60" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i311)"><rect x="850.44" y="1952.60" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i312)"><rect x="849.96" y="1964.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
-<mask id="i311" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="1964.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i312"><rect x="311.76" y="1952.60" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i311)"><rect x="311.76" y="1952.60" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i312)"><rect x="311.28" y="1964.74" width="25.24" height="24.26"/></g>
+<mask id="i313" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="1964.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i314"><rect x="311.76" y="1952.60" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i313)"><rect x="311.76" y="1952.60" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i314)"><rect x="311.28" y="1964.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="714.56" cy="1901.65" r="7.28"/><circle cx="714.56" cy="2052.09" r="7.28"/></g>
 </g></g>
-<g clip-path="url(#i294)">
+<g clip-path="url(#i296)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="471.91" cy="1901.65" r="7.28"/><circle cx="471.91" cy="2052.09" r="7.28"/></g>
 </g></g>
@@ -1107,90 +1114,90 @@
 <line x1="336.0" y1="2149.1" x2="850.4" y2="2149.1" stroke="#b0306a" stroke-width="1.2" marker-start="url(#arr)" marker-end="url(#arr)"/>
 <text x="593.2" y="2145.1" font-size="12" fill="#b0306a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="3">walls 106 outside</text>
 <rect x="30.0" y="1824.0" width="1340.0" height="330.0" fill="none" stroke="#ccc"/>
-<clipPath id="i317"><rect x="30.0" y="2174.0" width="1340.0" height="330.0"/></clipPath>
+<clipPath id="i319"><rect x="30.0" y="2174.0" width="1340.0" height="330.0"/></clipPath>
 <text x="40.0" y="2196.0" font-size="15" fill="#222" text-anchor="start" font-weight="bold">C-C: belt drive (x = 60)</text>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
 <g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9"><rect x="132.21" y="2639.88" width="922.06" height="19.41"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i320" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="2287.80" width="24.75" height="94.31"/><rect x="815.99" y="2302.60" width="10.43" height="48.53"/><rect x="335.54" y="2287.80" width="24.75" height="94.31"/><rect x="360.05" y="2302.60" width="10.43" height="48.53"/><rect x="690.29" y="2246.31" width="48.53" height="20.38"/><rect x="447.65" y="2246.31" width="48.53" height="20.38"/></g></mask>
-<clipPath id="i321"><rect x="336.03" y="2246.79" width="514.41" height="19.41"/><rect x="816.47" y="2246.79" width="33.97" height="393.09"/><rect x="336.03" y="2246.79" width="33.97" height="393.09"/><rect x="811.62" y="2222.53" width="12.13" height="24.26"/><rect x="362.72" y="2222.53" width="12.13" height="24.26"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i320)"><rect x="336.03" y="2246.79" width="514.41" height="19.41"/><rect x="816.47" y="2246.79" width="33.97" height="393.09"/><rect x="336.03" y="2246.79" width="33.97" height="393.09"/><rect x="811.62" y="2222.53" width="12.13" height="24.26"/><rect x="362.72" y="2222.53" width="12.13" height="24.26"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i321)"><rect x="826.18" y="2287.80" width="24.75" height="94.31"/><rect x="815.99" y="2302.60" width="10.43" height="48.53"/><rect x="335.54" y="2287.80" width="24.75" height="94.31"/><rect x="360.05" y="2302.60" width="10.43" height="48.53"/><rect x="690.29" y="2246.31" width="48.53" height="20.38"/><rect x="447.65" y="2246.31" width="48.53" height="20.38"/></g>
+<mask id="i322" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="826.18" y="2287.80" width="24.75" height="94.31"/><rect x="815.99" y="2302.60" width="10.43" height="48.53"/><rect x="335.54" y="2287.80" width="24.75" height="94.31"/><rect x="360.05" y="2302.60" width="10.43" height="48.53"/><rect x="690.29" y="2246.31" width="48.53" height="20.38"/><rect x="447.65" y="2246.31" width="48.53" height="20.38"/></g></mask>
+<clipPath id="i323"><rect x="336.03" y="2246.79" width="514.41" height="19.41"/><rect x="816.47" y="2246.79" width="33.97" height="393.09"/><rect x="336.03" y="2246.79" width="33.97" height="393.09"/><rect x="811.62" y="2222.53" width="12.13" height="24.26"/><rect x="362.72" y="2222.53" width="12.13" height="24.26"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i322)"><rect x="336.03" y="2246.79" width="514.41" height="19.41"/><rect x="816.47" y="2246.79" width="33.97" height="393.09"/><rect x="336.03" y="2246.79" width="33.97" height="393.09"/><rect x="811.62" y="2222.53" width="12.13" height="24.26"/><rect x="362.72" y="2222.53" width="12.13" height="24.26"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i323)"><rect x="826.18" y="2287.80" width="24.75" height="94.31"/><rect x="815.99" y="2302.60" width="10.43" height="48.53"/><rect x="335.54" y="2287.80" width="24.75" height="94.31"/><rect x="360.05" y="2302.60" width="10.43" height="48.53"/><rect x="690.29" y="2246.31" width="48.53" height="20.38"/><rect x="447.65" y="2246.31" width="48.53" height="20.38"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i322" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="694.66" y="2314.74" width="39.79" height="24.26"/></g></mask>
-<clipPath id="i323"><rect x="695.15" y="2258.93" width="38.82" height="135.88"/><rect x="695.15" y="2249.22" width="12.13" height="155.29"/><rect x="721.84" y="2249.22" width="12.13" height="155.29"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i322)"><rect x="695.15" y="2258.93" width="38.82" height="135.88"/><rect x="695.15" y="2249.22" width="12.13" height="155.29"/><rect x="721.84" y="2249.22" width="12.13" height="155.29"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i323)"><rect x="694.66" y="2314.74" width="39.79" height="24.26"/></g>
+<mask id="i324" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="694.66" y="2314.74" width="39.79" height="24.26"/></g></mask>
+<clipPath id="i325"><rect x="695.15" y="2258.93" width="38.82" height="135.88"/><rect x="695.15" y="2249.22" width="12.13" height="155.29"/><rect x="721.84" y="2249.22" width="12.13" height="155.29"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i324)"><rect x="695.15" y="2258.93" width="38.82" height="135.88"/><rect x="695.15" y="2249.22" width="12.13" height="155.29"/><rect x="721.84" y="2249.22" width="12.13" height="155.29"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i325)"><rect x="694.66" y="2314.74" width="39.79" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i324" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="452.01" y="2314.74" width="39.79" height="24.26"/></g></mask>
-<clipPath id="i325"><rect x="452.50" y="2258.93" width="38.82" height="135.88"/><rect x="452.50" y="2249.22" width="12.13" height="155.29"/><rect x="479.19" y="2249.22" width="12.13" height="155.29"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i324)"><rect x="452.50" y="2258.93" width="38.82" height="135.88"/><rect x="452.50" y="2249.22" width="12.13" height="155.29"/><rect x="479.19" y="2249.22" width="12.13" height="155.29"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i325)"><rect x="452.01" y="2314.74" width="39.79" height="24.26"/></g>
+<mask id="i326" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="452.01" y="2314.74" width="39.79" height="24.26"/></g></mask>
+<clipPath id="i327"><rect x="452.50" y="2258.93" width="38.82" height="135.88"/><rect x="452.50" y="2249.22" width="12.13" height="155.29"/><rect x="479.19" y="2249.22" width="12.13" height="155.29"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i326)"><rect x="452.50" y="2258.93" width="38.82" height="135.88"/><rect x="452.50" y="2249.22" width="12.13" height="155.29"/><rect x="479.19" y="2249.22" width="12.13" height="155.29"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i327)"><rect x="452.01" y="2314.74" width="39.79" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i326" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="2292.90" width="15.53" height="67.94"/><rect x="1002.82" y="2302.60" width="15.53" height="48.53"/></g></mask>
-<clipPath id="i327"><rect x="850.44" y="2207.97" width="14.56" height="237.79"/><rect x="865.00" y="2207.97" width="138.31" height="14.56"/><rect x="865.00" y="2431.21" width="138.31" height="14.56"/><rect x="1003.31" y="2207.97" width="14.56" height="237.79"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i326)"><rect x="850.44" y="2207.97" width="14.56" height="237.79"/><rect x="865.00" y="2207.97" width="138.31" height="14.56"/><rect x="865.00" y="2431.21" width="138.31" height="14.56"/><rect x="1003.31" y="2207.97" width="14.56" height="237.79"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i327)"><rect x="849.96" y="2292.90" width="15.53" height="67.94"/><rect x="1002.82" y="2302.60" width="15.53" height="48.53"/></g>
+<mask id="i328" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="2292.90" width="15.53" height="67.94"/><rect x="1002.82" y="2302.60" width="15.53" height="48.53"/></g></mask>
+<clipPath id="i329"><rect x="850.44" y="2207.97" width="14.56" height="237.79"/><rect x="865.00" y="2207.97" width="138.31" height="14.56"/><rect x="865.00" y="2431.21" width="138.31" height="14.56"/><rect x="1003.31" y="2207.97" width="14.56" height="237.79"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i328)"><rect x="850.44" y="2207.97" width="14.56" height="237.79"/><rect x="865.00" y="2207.97" width="138.31" height="14.56"/><rect x="865.00" y="2431.21" width="138.31" height="14.56"/><rect x="1003.31" y="2207.97" width="14.56" height="237.79"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i329)"><rect x="849.96" y="2292.90" width="15.53" height="67.94"/><rect x="1002.82" y="2302.60" width="15.53" height="48.53"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="309.34" y="2314.74" width="630.88" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i330" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="2314.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i331"><rect x="826.18" y="2288.04" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i330)"><rect x="826.18" y="2288.04" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i331)"><rect x="825.69" y="2314.74" width="25.24" height="24.26"/></g>
+<mask id="i332" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="825.69" y="2314.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i333"><rect x="826.18" y="2288.04" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i332)"><rect x="826.18" y="2288.04" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i333)"><rect x="825.69" y="2314.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i332" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="2314.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i333"><rect x="336.03" y="2288.04" width="24.26" height="77.65"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i332)"><rect x="336.03" y="2288.04" width="24.26" height="77.65"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i333)"><rect x="335.54" y="2314.74" width="25.24" height="24.26"/></g>
+<mask id="i334" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.54" y="2314.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i335"><rect x="336.03" y="2288.04" width="24.26" height="77.65"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i334)"><rect x="336.03" y="2288.04" width="24.26" height="77.65"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i335)"><rect x="335.54" y="2314.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i334" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="2314.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i335"><rect x="850.44" y="2302.60" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i334)"><rect x="850.44" y="2302.60" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i335)"><rect x="849.96" y="2314.74" width="25.24" height="24.26"/></g>
+<mask id="i336" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="849.96" y="2314.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i337"><rect x="850.44" y="2302.60" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i336)"><rect x="850.44" y="2302.60" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i337)"><rect x="849.96" y="2314.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i336" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="2314.74" width="25.24" height="24.26"/></g></mask>
-<clipPath id="i337"><rect x="311.76" y="2302.60" width="24.26" height="48.53"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i336)"><rect x="311.76" y="2302.60" width="24.26" height="48.53"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i337)"><rect x="311.28" y="2314.74" width="25.24" height="24.26"/></g>
+<mask id="i338" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="311.28" y="2314.74" width="25.24" height="24.26"/></g></mask>
+<clipPath id="i339"><rect x="311.76" y="2302.60" width="24.26" height="48.53"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i338)"><rect x="311.76" y="2302.60" width="24.26" height="48.53"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i339)"><rect x="311.28" y="2314.74" width="25.24" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="714.56" cy="2251.65" r="7.28"/><circle cx="714.56" cy="2402.09" r="7.28"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><circle cx="471.91" cy="2251.65" r="7.28"/><circle cx="471.91" cy="2402.09" r="7.28"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
 <g fill="#e6e9ee" stroke="#4a4f57" stroke-width="0.9"><rect x="1017.87" y="2271.11" width="92.21" height="111.51"/><rect x="1010.59" y="2305.03" width="7.28" height="43.68"/><rect x="969.34" y="2314.74" width="41.25" height="24.26"/></g>
 </g></g>
-<g clip-path="url(#i317)">
+<g clip-path="url(#i319)">
 <g>
-<mask id="i344" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="874.71" y="2314.74" width="131.03" height="24.26"/></g></mask>
-<clipPath id="i345"><rect x="879.56" y="2280.76" width="121.32" height="92.21"/></clipPath>
-<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i344)"><rect x="879.56" y="2280.76" width="121.32" height="92.21"/></g>
-<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i345)"><rect x="874.71" y="2314.74" width="131.03" height="24.26"/></g>
+<mask id="i346" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="874.71" y="2314.74" width="131.03" height="24.26"/></g></mask>
+<clipPath id="i347"><rect x="879.56" y="2280.76" width="121.32" height="92.21"/></clipPath>
+<g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9" mask="url(#i346)"><rect x="879.56" y="2280.76" width="121.32" height="92.21"/></g>
+<g fill="none" stroke="#4a4f57" stroke-width="0.7" clip-path="url(#i347)"><rect x="874.71" y="2314.74" width="131.03" height="24.26"/></g>
 </g></g>
 <line x1="331.2" y1="2198.3" x2="348.2" y2="2297.8" stroke="#18a64a" stroke-width="2"/>
 <circle cx="348.2" cy="2297.8" r="4" fill="#18a64a"/>
@@ -1231,70 +1238,70 @@
 <line x1="336.0" y1="2499.1" x2="850.4" y2="2499.1" stroke="#b0306a" stroke-width="1.2" marker-start="url(#arr)" marker-end="url(#arr)"/>
 <text x="593.2" y="2495.1" font-size="12" fill="#b0306a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="3">walls 106 outside</text>
 <rect x="30.0" y="2174.0" width="1340.0" height="330.0" fill="none" stroke="#ccc"/>
-<clipPath id="i346"><rect x="30.0" y="2584.0" width="660.0" height="420.0"/></clipPath>
+<clipPath id="i348"><rect x="30.0" y="2584.0" width="660.0" height="420.0"/></clipPath>
 <text x="30.0" y="2574.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">4. Scan station</text>
 <text x="30.0" y="3024.0" font-size="13" fill="#555" text-anchor="start">Cut at y = 0; lever and horn at y = +15; sensor at y = -10. Solid: finger UP. Dashed: DOWN.</text>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
-<mask id="i347" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="30.00" cy="2856.12" r="19.41"/></g></mask>
-<clipPath id="i348"><circle cx="30.00" cy="2856.12" r="108.71"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i347)"><circle cx="30.00" cy="2856.12" r="108.71"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i348)"><circle cx="30.00" cy="2856.12" r="19.41"/></g>
+<mask id="i349" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="30.00" cy="2856.12" r="19.41"/></g></mask>
+<clipPath id="i350"><circle cx="30.00" cy="2856.12" r="108.71"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i349)"><circle cx="30.00" cy="2856.12" r="108.71"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i350)"><circle cx="30.00" cy="2856.12" r="19.41"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><path d="M30.00 2724.12 L16.20 2724.84 L2.56 2727.00 L-10.79 2730.58 L-23.69 2735.53 L-36.00 2741.80 L-47.59 2749.33 L-58.33 2758.02 L-68.10 2767.79 L-76.79 2778.53 L-84.32 2790.12 L-90.59 2802.43 L-95.54 2815.33 L-99.12 2828.67 L-101.28 2842.32 L-102.00 2856.12 L-101.28 2869.92 L-99.12 2883.56 L-95.54 2896.91 L-90.59 2909.81 L-84.32 2922.12 L-76.79 2933.71 L-68.10 2944.44 L-58.33 2954.21 L-47.59 2962.91 L-36.00 2970.43 L-23.69 2976.71 L-10.79 2981.66 L2.56 2985.23 L16.20 2987.39 L30.00 2988.12 L30.00 2964.82 L18.64 2964.23 L7.40 2962.45 L-3.59 2959.50 L-14.21 2955.43 L-24.35 2950.26 L-33.90 2944.06 L-42.74 2936.90 L-50.78 2928.86 L-57.94 2920.01 L-64.14 2910.47 L-69.31 2900.33 L-73.39 2889.71 L-76.33 2878.72 L-78.11 2867.48 L-78.71 2856.12 L-78.11 2844.75 L-76.33 2833.52 L-73.39 2822.53 L-69.31 2811.90 L-64.14 2801.76 L-57.94 2792.22 L-50.78 2783.38 L-42.74 2775.33 L-33.90 2768.17 L-24.35 2761.98 L-14.21 2756.81 L-3.59 2752.73 L7.40 2749.79 L18.64 2748.01 L30.00 2747.41 Z"/><path d="M806.47 2988.12 L820.27 2987.39 L833.91 2985.23 L847.26 2981.66 L860.16 2976.71 L872.47 2970.43 L884.06 2962.91 L894.80 2954.21 L904.57 2944.44 L913.26 2933.71 L920.79 2922.12 L927.06 2909.81 L932.01 2896.91 L935.59 2883.56 L937.75 2869.92 L938.47 2856.12 L937.75 2842.32 L935.59 2828.67 L932.01 2815.33 L927.06 2802.43 L920.79 2790.12 L913.26 2778.53 L904.57 2767.79 L894.80 2758.02 L884.06 2749.33 L872.47 2741.80 L860.16 2735.53 L847.26 2730.58 L833.91 2727.00 L820.27 2724.84 L806.47 2724.12 L806.47 2747.41 L817.83 2748.01 L829.07 2749.79 L840.06 2752.73 L850.69 2756.81 L860.82 2761.98 L870.37 2768.17 L879.21 2775.33 L887.25 2783.38 L894.42 2792.22 L900.61 2801.76 L905.78 2811.90 L909.86 2822.53 L912.80 2833.52 L914.58 2844.75 L915.18 2856.12 L914.58 2867.48 L912.80 2878.72 L909.86 2889.71 L905.78 2900.33 L900.61 2910.47 L894.42 2920.01 L887.25 2928.86 L879.21 2936.90 L870.37 2944.06 L860.82 2950.26 L850.69 2955.43 L840.06 2959.50 L829.07 2962.45 L817.83 2964.23 L806.47 2964.82 Z"/><rect x="30.00" y="2724.12" width="776.47" height="23.29"/><rect x="30.00" y="2964.82" width="776.47" height="23.29"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
-<mask id="i351" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="-241.76" y="2727.22" width="201.88" height="32.61"/><rect x="577.41" y="2727.22" width="54.35" height="32.61"/><circle cx="103.38" cy="2821.18" r="7.76"/><circle cx="316.91" cy="2821.18" r="7.76"/><rect x="120.07" y="2771.48" width="180.14" height="99.39"/></g></mask>
-<clipPath id="i352"><rect x="-649.41" y="2728.00" width="1611.18" height="31.06"/><rect x="-649.41" y="2759.06" width="31.06" height="597.88"/><rect x="899.65" y="3155.06" width="62.12" height="201.88"/><rect x="68.82" y="2759.06" width="279.53" height="139.76"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i351)"><rect x="-649.41" y="2728.00" width="1611.18" height="31.06"/><rect x="-649.41" y="2759.06" width="31.06" height="597.88"/><rect x="899.65" y="3155.06" width="62.12" height="201.88"/><rect x="68.82" y="2759.06" width="279.53" height="139.76"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i352)"><rect x="-241.76" y="2727.22" width="201.88" height="32.61"/><rect x="577.41" y="2727.22" width="54.35" height="32.61"/><circle cx="103.38" cy="2821.18" r="7.76"/><circle cx="316.91" cy="2821.18" r="7.76"/><rect x="120.07" y="2771.48" width="180.14" height="99.39"/></g>
+<mask id="i353" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="-241.76" y="2727.22" width="201.88" height="32.61"/><rect x="577.41" y="2727.22" width="54.35" height="32.61"/><circle cx="103.38" cy="2821.18" r="7.76"/><circle cx="316.91" cy="2821.18" r="7.76"/><rect x="120.07" y="2771.48" width="180.14" height="99.39"/></g></mask>
+<clipPath id="i354"><rect x="-649.41" y="2728.00" width="1611.18" height="31.06"/><rect x="-649.41" y="2759.06" width="31.06" height="597.88"/><rect x="899.65" y="3155.06" width="62.12" height="201.88"/><rect x="68.82" y="2759.06" width="279.53" height="139.76"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i353)"><rect x="-649.41" y="2728.00" width="1611.18" height="31.06"/><rect x="-649.41" y="2759.06" width="31.06" height="597.88"/><rect x="899.65" y="3155.06" width="62.12" height="201.88"/><rect x="68.82" y="2759.06" width="279.53" height="139.76"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i354)"><rect x="-241.76" y="2727.22" width="201.88" height="32.61"/><rect x="577.41" y="2727.22" width="54.35" height="32.61"/><circle cx="103.38" cy="2821.18" r="7.76"/><circle cx="316.91" cy="2821.18" r="7.76"/><rect x="120.07" y="2771.48" width="180.14" height="99.39"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#e9cf98" stroke="#8a6a2e" stroke-width="0.9"><rect x="96.00" y="2721.71" width="489.18" height="2.41"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#3466c2" stroke="#14306b" stroke-width="0.9"><rect x="123.95" y="2775.36" width="172.38" height="91.62"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
-<mask id="i357" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.93" y="2812.64" width="24.85" height="13.98"/></g></mask>
-<clipPath id="i358"><rect x="519.95" y="2759.06" width="45.04" height="54.35"/><rect x="317.29" y="2813.41" width="248.47" height="12.42"/></clipPath>
-<g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9" mask="url(#i357)"><rect x="519.95" y="2759.06" width="45.04" height="54.35"/><rect x="317.29" y="2813.41" width="248.47" height="12.42"/></g>
-<g fill="none" stroke="#1c4f30" stroke-width="0.7" clip-path="url(#i358)"><rect x="335.93" y="2812.64" width="24.85" height="13.98"/></g>
+<mask id="i359" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="335.93" y="2812.64" width="24.85" height="13.98"/></g></mask>
+<clipPath id="i360"><rect x="519.95" y="2759.06" width="45.04" height="54.35"/><rect x="317.29" y="2813.41" width="248.47" height="12.42"/></clipPath>
+<g fill="#3f9b62" stroke="#1c4f30" stroke-width="0.9" mask="url(#i359)"><rect x="519.95" y="2759.06" width="45.04" height="54.35"/><rect x="317.29" y="2813.41" width="248.47" height="12.42"/></g>
+<g fill="none" stroke="#1c4f30" stroke-width="0.7" clip-path="url(#i360)"><rect x="335.93" y="2812.64" width="24.85" height="13.98"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><rect x="327.00" y="2825.84" width="42.71" height="18.64"/><rect x="336.71" y="2774.59" width="23.29" height="51.25"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#d9dce1" stroke="#4a4f57" stroke-width="0.9"><circle cx="30.00" cy="2856.12" r="19.41"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
-<mask id="i363" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="169.76" cy="2821.18" r="18.64"/></g></mask>
-<clipPath id="i364"><circle cx="169.76" cy="2821.18" r="27.18"/><rect x="169.76" y="2801.76" width="124.24" height="38.82"/></clipPath>
-<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i363)"><circle cx="169.76" cy="2821.18" r="27.18"/><rect x="169.76" y="2801.76" width="124.24" height="38.82"/></g>
-<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i364)"><circle cx="169.76" cy="2821.18" r="18.64"/></g>
+<mask id="i365" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="169.76" cy="2821.18" r="18.64"/></g></mask>
+<clipPath id="i366"><circle cx="169.76" cy="2821.18" r="27.18"/><rect x="169.76" y="2801.76" width="124.24" height="38.82"/></clipPath>
+<g fill="#3466c2" stroke="#14306b" stroke-width="0.9" mask="url(#i365)"><circle cx="169.76" cy="2821.18" r="27.18"/><rect x="169.76" y="2801.76" width="124.24" height="38.82"/></g>
+<g fill="none" stroke="#14306b" stroke-width="0.7" clip-path="url(#i366)"><circle cx="169.76" cy="2821.18" r="18.64"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9"><rect x="138.71" y="2805.65" width="469.76" height="31.06"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g>
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9"><rect x="585.18" y="2681.41" width="23.29" height="155.29"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g transform="rotate(8.000 169.76 2821.18)">
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9" stroke-dasharray="5 3" opacity="0.45"><rect x="138.71" y="2805.65" width="469.76" height="31.06"/></g>
 </g></g>
-<g clip-path="url(#i346)">
+<g clip-path="url(#i348)">
 <g transform="rotate(8.000 169.76 2821.18)">
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9" stroke-dasharray="5 3" opacity="0.45"><rect x="585.18" y="2681.41" width="23.29" height="155.29"/></g>
 </g></g>
@@ -1325,63 +1332,63 @@
 <text x="185.3" y="2673.6" font-size="12" fill="#333" text-anchor="start">card stops centred: front at x = 31.5</text>
 <text x="185.3" y="2693.1" font-size="12" fill="#333" text-anchor="start">sensor sees it from x ~23; belts then run 14 mm more</text>
 <rect x="30.0" y="2584.0" width="660.0" height="420.0" fill="none" stroke="#ccc"/>
-<clipPath id="i373"><rect x="710.0" y="2584.0" width="660.0" height="420.0"/></clipPath>
+<clipPath id="i375"><rect x="710.0" y="2584.0" width="660.0" height="420.0"/></clipPath>
 <text x="710.0" y="2574.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">5. Sorter</text>
 <text x="710.0" y="3024.0" font-size="13" fill="#555" text-anchor="start">Cut at y = 0. Solid: flap at rest, GOOD (ramp). Dashed: PROBLEM (wall). Drawers slide out: arrows.</text>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9"><rect x="96.57" y="2985.19" width="667.61" height="12.54"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
-<mask id="i376" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="268.96" y="2731.00" width="81.49" height="13.16"/><rect x="599.63" y="2731.00" width="21.94" height="13.16"/><circle cx="408.28" cy="2768.93" r="3.13"/><circle cx="494.47" cy="2768.93" r="3.13"/><rect x="415.01" y="2748.87" width="72.72" height="40.12"/></g></mask>
-<clipPath id="i377"><rect x="104.40" y="2731.31" width="650.37" height="12.54"/><rect x="104.40" y="2743.85" width="12.54" height="241.34"/><rect x="729.70" y="2903.70" width="25.07" height="81.49"/><rect x="394.33" y="2743.85" width="112.84" height="56.42"/></clipPath>
-<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i376)"><rect x="104.40" y="2731.31" width="650.37" height="12.54"/><rect x="104.40" y="2743.85" width="12.54" height="241.34"/><rect x="729.70" y="2903.70" width="25.07" height="81.49"/><rect x="394.33" y="2743.85" width="112.84" height="56.42"/></g>
-<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i377)"><rect x="268.96" y="2731.00" width="81.49" height="13.16"/><rect x="599.63" y="2731.00" width="21.94" height="13.16"/><circle cx="408.28" cy="2768.93" r="3.13"/><circle cx="494.47" cy="2768.93" r="3.13"/><rect x="415.01" y="2748.87" width="72.72" height="40.12"/></g>
+<mask id="i378" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="268.96" y="2731.00" width="81.49" height="13.16"/><rect x="599.63" y="2731.00" width="21.94" height="13.16"/><circle cx="408.28" cy="2768.93" r="3.13"/><circle cx="494.47" cy="2768.93" r="3.13"/><rect x="415.01" y="2748.87" width="72.72" height="40.12"/></g></mask>
+<clipPath id="i379"><rect x="104.40" y="2731.31" width="650.37" height="12.54"/><rect x="104.40" y="2743.85" width="12.54" height="241.34"/><rect x="729.70" y="2903.70" width="25.07" height="81.49"/><rect x="394.33" y="2743.85" width="112.84" height="56.42"/></clipPath>
+<g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9" mask="url(#i378)"><rect x="104.40" y="2731.31" width="650.37" height="12.54"/><rect x="104.40" y="2743.85" width="12.54" height="241.34"/><rect x="729.70" y="2903.70" width="25.07" height="81.49"/><rect x="394.33" y="2743.85" width="112.84" height="56.42"/></g>
+<g fill="none" stroke="#2b2f35" stroke-width="0.7" clip-path="url(#i379)"><rect x="268.96" y="2731.00" width="81.49" height="13.16"/><rect x="599.63" y="2731.00" width="21.94" height="13.16"/><circle cx="408.28" cy="2768.93" r="3.13"/><circle cx="494.47" cy="2768.93" r="3.13"/><rect x="415.01" y="2748.87" width="72.72" height="40.12"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#7d838c" stroke="#2b2f35" stroke-width="0.9"><rect x="764.18" y="2988.33" width="561.04" height="9.40"/><rect x="987.66" y="2975.79" width="13.79" height="12.54"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#e05a5a" stroke="#7a1f1f" stroke-width="0.9"><rect x="765.75" y="2982.06" width="220.97" height="6.27"/><rect x="765.75" y="2960.12" width="4.70" height="28.21"/><rect x="982.01" y="2897.43" width="4.70" height="90.90"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
-<mask id="i382" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="1315.82" y="2809.36" width="6.58" height="44.19"/></g></mask>
-<clipPath id="i383"><rect x="1002.39" y="2982.06" width="319.70" height="6.27"/><rect x="1002.39" y="2947.58" width="6.27" height="40.75"/><rect x="1306.42" y="2809.67" width="15.67" height="178.66"/></clipPath>
-<g fill="#2fa84f" stroke="#14532d" stroke-width="0.9" mask="url(#i382)"><rect x="1002.39" y="2982.06" width="319.70" height="6.27"/><rect x="1002.39" y="2947.58" width="6.27" height="40.75"/><rect x="1306.42" y="2809.67" width="15.67" height="178.66"/></g>
-<g fill="none" stroke="#14532d" stroke-width="0.7" clip-path="url(#i383)"><rect x="1315.82" y="2809.36" width="6.58" height="44.19"/></g>
+<mask id="i384" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><rect x="1315.82" y="2809.36" width="6.58" height="44.19"/></g></mask>
+<clipPath id="i385"><rect x="1002.39" y="2982.06" width="319.70" height="6.27"/><rect x="1002.39" y="2947.58" width="6.27" height="40.75"/><rect x="1306.42" y="2809.67" width="15.67" height="178.66"/></clipPath>
+<g fill="#2fa84f" stroke="#14532d" stroke-width="0.9" mask="url(#i384)"><rect x="1002.39" y="2982.06" width="319.70" height="6.27"/><rect x="1002.39" y="2947.58" width="6.27" height="40.75"/><rect x="1306.42" y="2809.67" width="15.67" height="178.66"/></g>
+<g fill="none" stroke="#14532d" stroke-width="0.7" clip-path="url(#i385)"><rect x="1315.82" y="2809.36" width="6.58" height="44.19"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#e9cf98" stroke="#8a6a2e" stroke-width="0.9"><rect x="1011.79" y="2944.45" width="291.49" height="37.61"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#c9a86a" stroke="#6b5022" stroke-width="0.9"><rect x="773.58" y="2972.66" width="205.30" height="9.40"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#9a5b22" stroke="#4a2a0c" stroke-width="0.9"><path d="M378.66 2729.75 L373.09 2730.04 L367.58 2730.91 L362.19 2732.35 L356.98 2734.35 L352.01 2736.88 L347.34 2739.92 L343.00 2743.43 L339.06 2747.38 L335.55 2751.71 L332.51 2756.39 L329.98 2761.36 L327.98 2766.56 L326.54 2771.95 L325.67 2777.46 L325.37 2783.03 L325.67 2788.60 L326.54 2794.11 L327.98 2799.50 L329.98 2804.70 L332.51 2809.67 L335.55 2814.35 L339.06 2818.68 L343.00 2822.63 L347.34 2826.14 L352.01 2829.17 L356.98 2831.71 L362.19 2833.71 L367.58 2835.15 L373.09 2836.02 L378.66 2836.31 L378.66 2826.91 L374.07 2826.67 L369.53 2825.95 L365.10 2824.76 L360.81 2823.12 L356.72 2821.03 L352.86 2818.53 L349.29 2815.64 L346.05 2812.39 L343.16 2808.82 L340.66 2804.97 L338.57 2800.88 L336.92 2796.59 L335.74 2792.15 L335.02 2787.62 L334.78 2783.03 L335.02 2778.44 L335.74 2773.91 L336.92 2769.47 L338.57 2765.18 L340.66 2761.09 L343.16 2757.24 L346.05 2753.67 L349.29 2750.42 L352.86 2747.53 L356.72 2745.03 L360.81 2742.94 L365.10 2741.30 L369.53 2740.11 L374.07 2739.39 L378.66 2739.15 Z"/><path d="M692.09 2836.31 L697.66 2836.02 L703.17 2835.15 L708.56 2833.71 L713.76 2831.71 L718.73 2829.17 L723.41 2826.14 L727.74 2822.63 L731.69 2818.68 L735.20 2814.35 L738.23 2809.67 L740.77 2804.70 L742.77 2799.50 L744.21 2794.11 L745.08 2788.60 L745.37 2783.03 L745.08 2777.46 L744.21 2771.95 L742.77 2766.56 L740.77 2761.36 L738.23 2756.39 L735.20 2751.71 L731.69 2747.38 L727.74 2743.43 L723.41 2739.92 L718.73 2736.88 L713.76 2734.35 L708.56 2732.35 L703.17 2730.91 L697.66 2730.04 L692.09 2729.75 L692.09 2739.15 L696.68 2739.39 L701.21 2740.11 L705.65 2741.30 L709.94 2742.94 L714.03 2745.03 L717.88 2747.53 L721.45 2750.42 L724.70 2753.67 L727.59 2757.24 L730.09 2761.09 L732.18 2765.18 L733.82 2769.47 L735.01 2773.91 L735.73 2778.44 L735.97 2783.03 L735.73 2787.62 L735.01 2792.15 L733.82 2796.59 L732.18 2800.88 L730.09 2804.97 L727.59 2808.82 L724.70 2812.39 L721.45 2815.64 L717.88 2818.53 L714.03 2821.03 L709.94 2823.12 L705.65 2824.76 L701.21 2825.95 L696.68 2826.67 L692.09 2826.91 Z"/><rect x="378.66" y="2729.75" width="313.43" height="9.40"/><rect x="378.66" y="2826.91" width="313.43" height="9.40"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
-<mask id="i390" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="692.09" cy="2783.03" r="7.84"/></g></mask>
-<clipPath id="i391"><circle cx="692.09" cy="2783.03" r="43.88"/></clipPath>
-<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i390)"><circle cx="692.09" cy="2783.03" r="43.88"/></g>
-<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i391)"><circle cx="692.09" cy="2783.03" r="7.84"/></g>
+<mask id="i392" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="3330"><rect width="1400" height="3330" fill="#fff"/><g fill="#000"><circle cx="692.09" cy="2783.03" r="7.84"/></g></mask>
+<clipPath id="i393"><circle cx="692.09" cy="2783.03" r="43.88"/></clipPath>
+<g fill="#c3c9d1" stroke="#454b53" stroke-width="0.9" mask="url(#i392)"><circle cx="692.09" cy="2783.03" r="43.88"/></g>
+<g fill="none" stroke="#454b53" stroke-width="0.7" clip-path="url(#i393)"><circle cx="692.09" cy="2783.03" r="7.84"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g>
 <g fill="#3466c2" stroke="#14306b" stroke-width="0.9" opacity="0.55"><rect x="983.90" y="2859.54" width="36.99" height="69.58"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g transform="rotate(28.000 1002.39 2878.03)">
 <g fill="#4f7fe0" stroke="#1f3f80" stroke-width="0.9"><rect x="723.43" y="2865.49" width="278.96" height="7.84"/><circle cx="1002.39" cy="2878.03" r="12.54"/></g>
 </g></g>
-<g clip-path="url(#i373)">
+<g clip-path="url(#i375)">
 <g transform="rotate(90.000 1002.39 2878.03)">
 <g fill="#4f7fe0" stroke="#1f3f80" stroke-width="0.9" stroke-dasharray="5 3" opacity="0.45"><rect x="723.43" y="2865.49" width="278.96" height="7.84"/><circle cx="1002.39" cy="2878.03" r="12.54"/></g>
 </g></g>
@@ -1510,18 +1517,16 @@
 <text x="75.0" y="4124.0" font-size="13" fill="#222" text-anchor="start">sensor_clip.stl  x1</text>
 <text x="40.0" y="4142.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">18</text>
 <text x="75.0" y="4142.0" font-size="13" fill="#222" text-anchor="start">light_box_x2.stl  x2</text>
-<text x="40.0" y="4160.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">18</text>
-<text x="75.0" y="4160.0" font-size="13" fill="#222" text-anchor="start">Diffuser +y  x1</text>
-<text x="40.0" y="4178.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">18</text>
-<text x="75.0" y="4178.0" font-size="13" fill="#222" text-anchor="start">Diffuser -y  x1</text>
-<text x="40.0" y="4196.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">19</text>
-<text x="75.0" y="4196.0" font-size="13" fill="#222" text-anchor="start">feeder_sorter.stl  x1</text>
-<text x="40.0" y="4214.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">23</text>
-<text x="75.0" y="4214.0" font-size="13" fill="#222" text-anchor="start">drawer_problem.stl  x1</text>
-<text x="40.0" y="4232.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">24</text>
-<text x="75.0" y="4232.0" font-size="13" fill="#222" text-anchor="start">drawer_good.stl  x1</text>
-<text x="40.0" y="4250.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">20</text>
-<text x="75.0" y="4250.0" font-size="13" fill="#222" text-anchor="start">sorter_flap.stl  x1</text>
+<text x="40.0" y="4160.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">25</text>
+<text x="75.0" y="4160.0" font-size="13" fill="#222" text-anchor="start">diffuser_x2.stl  x2</text>
+<text x="40.0" y="4178.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">19</text>
+<text x="75.0" y="4178.0" font-size="13" fill="#222" text-anchor="start">feeder_sorter.stl  x1</text>
+<text x="40.0" y="4196.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">23</text>
+<text x="75.0" y="4196.0" font-size="13" fill="#222" text-anchor="start">drawer_problem.stl  x1</text>
+<text x="40.0" y="4214.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">24</text>
+<text x="75.0" y="4214.0" font-size="13" fill="#222" text-anchor="start">drawer_good.stl  x1</text>
+<text x="40.0" y="4232.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">20</text>
+<text x="75.0" y="4232.0" font-size="13" fill="#222" text-anchor="start">sorter_flap.stl  x1</text>
 <text x="560.0" y="3924.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Bought</text>
 <text x="560.0" y="3944.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">10</text>
 <text x="600.0" y="3944.0" font-size="13" fill="#222" text-anchor="start">5 mm steel rod (D-shaft or ground), cut to 117 mm  x1</text>
@@ -1541,29 +1546,31 @@
 <text x="600.0" y="4070.0" font-size="13" fill="#222" text-anchor="start">5 mm shaft collar with set screw  x6</text>
 <text x="560.0" y="4088.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">K</text>
 <text x="600.0" y="4088.0" font-size="13" fill="#222" text-anchor="start">5 to 5 mm flexible shaft coupler, 19 x 25 mm  x2</text>
-<text x="560.0" y="4106.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">M1</text>
-<text x="600.0" y="4106.0" font-size="13" fill="#222" text-anchor="start">28BYJ-48 5 V stepper + ULN2003 board  x2</text>
-<text x="560.0" y="4124.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">S</text>
-<text x="600.0" y="4124.0" font-size="13" fill="#222" text-anchor="start">M3 x 12 bolt + M3 nut  x8</text>
+<text x="560.0" y="4106.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">L</text>
+<text x="600.0" y="4106.0" font-size="13" fill="#222" text-anchor="start">LED strip: 75 mm of 8 mm 5 V COB strip (jig BOM, items 3, 4, 4a)  x2</text>
+<text x="560.0" y="4124.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">M1</text>
+<text x="600.0" y="4124.0" font-size="13" fill="#222" text-anchor="start">28BYJ-48 5 V stepper + ULN2003 board  x2</text>
 <text x="560.0" y="4142.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">S</text>
-<text x="600.0" y="4142.0" font-size="13" fill="#222" text-anchor="start">M3 x 8 screw + M3 nut  x4</text>
+<text x="600.0" y="4142.0" font-size="13" fill="#222" text-anchor="start">M3 x 12 bolt + M3 nut  x8</text>
 <text x="560.0" y="4160.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">S</text>
-<text x="600.0" y="4160.0" font-size="13" fill="#222" text-anchor="start">M3 x 8 screw  x1</text>
+<text x="600.0" y="4160.0" font-size="13" fill="#222" text-anchor="start">M3 x 8 screw + M3 nut  x4</text>
 <text x="560.0" y="4178.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">S</text>
-<text x="600.0" y="4178.0" font-size="13" fill="#222" text-anchor="start">M3 x 10 screw  x1</text>
-<text x="560.0" y="4196.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">SV1</text>
-<text x="600.0" y="4196.0" font-size="13" fill="#222" text-anchor="start">SG90 micro servo (with horns and screws)  x1</text>
-<text x="560.0" y="4214.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">SV2</text>
-<text x="600.0" y="4214.0" font-size="13" fill="#222" text-anchor="start">SG90 micro servo  x1</text>
-<text x="40.0" y="4278.0" font-size="13" fill="#222" text-anchor="start">Also: SG90 horn screws (supplied), 2 x 1 kOhm-10 kOhm resistors and 2 x 1 uF capacitors for the light sensors, jumper wires, a 5 V 3 A supply, and the LED strip parts from the jig's BOM.</text>
-<text x="30.0" y="4308.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">10. Mechanical check (check_layout.py)</text>
-<text x="40.0" y="4330.0" font-size="13" fill="#1d7a3a" text-anchor="start">PASS: no part overlaps another; everything that turns clears fixed parts by 0.5 mm; the finger and the flap clear everything over their full travel; both drawers slide right out</text>
-<text x="40.0" y="4348.0" font-size="13" fill="#1d7a3a" text-anchor="start">with the flap either way;</text>
-<text x="40.0" y="4366.0" font-size="13" fill="#1d7a3a" text-anchor="start">every shaft runs through both walls in two seated 625ZZ bearings with collars; both motors reach their shafts through a coupler; nothing passes through a belt loop;</text>
-<text x="40.0" y="4384.0" font-size="13" fill="#1d7a3a" text-anchor="start">the card path is clear; nothing floats; every printed part fits the printer.</text>
-<text x="40.0" y="4402.0" font-size="13" fill="#333" text-anchor="start">Feed roller: Bearing feed +y + Bearing feed -y -&gt; coupler (12.5 mm on the shaft, 6.5 mm on the motor) -&gt; Motor M1</text>
-<text x="40.0" y="4420.0" font-size="13" fill="#333" text-anchor="start">Belt drive (head): Bearing head +y + Bearing head -y -&gt; coupler (12.5 mm on the shaft, 6.5 mm on the motor) -&gt; Motor M2</text>
-<text x="40.0" y="4438.0" font-size="13" fill="#333" text-anchor="start">belt O-ring 85 x 3: 7.6 % stretch; tyre O-ring 26 x 3: 6.9 %</text>
-<text x="40.0" y="4456.0" font-size="13" fill="#333" text-anchor="start">finger: UP 6.0 mm over the bed, DOWN 1.6 mm under it (servo 8 deg = 85 us)</text>
-<text x="40.0" y="4474.0" font-size="13" fill="#333" text-anchor="start">flap: ramp 28 deg from x 82.3, z 83.5 (bed ends x 80, z 85) to x 160.9, z 41.7; wall up to z 127</text>
-<text x="40.0" y="4492.0" font-size="13" fill="#333" text-anchor="start">GOOD drawer: 95 mm long inside, 34 mm of stack under the ramp's end (109 cards lying flat); PROBLEM drawer 68 mm long inside</text></svg>
+<text x="600.0" y="4178.0" font-size="13" fill="#222" text-anchor="start">M3 x 8 screw  x1</text>
+<text x="560.0" y="4196.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">S</text>
+<text x="600.0" y="4196.0" font-size="13" fill="#222" text-anchor="start">M3 x 10 screw  x1</text>
+<text x="560.0" y="4214.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">SV1</text>
+<text x="600.0" y="4214.0" font-size="13" fill="#222" text-anchor="start">SG90 micro servo (with horns and screws)  x1</text>
+<text x="560.0" y="4232.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">SV2</text>
+<text x="600.0" y="4232.0" font-size="13" fill="#222" text-anchor="start">SG90 micro servo  x1</text>
+<text x="40.0" y="4260.0" font-size="13" fill="#222" text-anchor="start">Also: SG90 horn screws (supplied), 2 x 1 kOhm-10 kOhm resistors and 2 x 1 uF capacitors for the light sensors, jumper wires, a 5 V 3 A supply, and the LED strip connectors and wire (jig BOM, items 4 and 4a).</text>
+<text x="30.0" y="4290.0" font-size="17" fill="#222" text-anchor="start" font-weight="bold">10. Mechanical check (check_layout.py)</text>
+<text x="40.0" y="4312.0" font-size="13" fill="#1d7a3a" text-anchor="start">PASS: no part overlaps another; everything that turns clears fixed parts by 0.5 mm; the finger and the flap clear everything over their full travel; both drawers slide right out</text>
+<text x="40.0" y="4330.0" font-size="13" fill="#1d7a3a" text-anchor="start">with the flap either way;</text>
+<text x="40.0" y="4348.0" font-size="13" fill="#1d7a3a" text-anchor="start">every shaft runs through both walls in two seated 625ZZ bearings with collars; both motors reach their shafts through a coupler; nothing passes through a belt loop;</text>
+<text x="40.0" y="4366.0" font-size="13" fill="#1d7a3a" text-anchor="start">the card path is clear; nothing floats; every printed part fits the printer.</text>
+<text x="40.0" y="4384.0" font-size="13" fill="#333" text-anchor="start">Feed roller: Bearing feed +y + Bearing feed -y -&gt; coupler (12.5 mm on the shaft, 6.5 mm on the motor) -&gt; Motor M1</text>
+<text x="40.0" y="4402.0" font-size="13" fill="#333" text-anchor="start">Belt drive (head): Bearing head +y + Bearing head -y -&gt; coupler (12.5 mm on the shaft, 6.5 mm on the motor) -&gt; Motor M2</text>
+<text x="40.0" y="4420.0" font-size="13" fill="#333" text-anchor="start">belt O-ring 85 x 3: 7.6 % stretch; tyre O-ring 26 x 3: 6.9 %</text>
+<text x="40.0" y="4438.0" font-size="13" fill="#333" text-anchor="start">finger: UP 6.0 mm over the bed, DOWN 1.6 mm under it (servo 8 deg = 85 us)</text>
+<text x="40.0" y="4456.0" font-size="13" fill="#333" text-anchor="start">flap: ramp 28 deg from x 82.3, z 83.5 (bed ends x 80, z 85) to x 160.9, z 41.7; wall up to z 127</text>
+<text x="40.0" y="4474.0" font-size="13" fill="#333" text-anchor="start">GOOD drawer: 95 mm long inside, 34 mm of stack under the ramp's end (109 cards lying flat); PROBLEM drawer 68 mm long inside</text></svg>
