@@ -4,7 +4,9 @@ Load up to about 100 unsleeved cards into the hopper and press start. The feeder
 1. takes cards one at a time off the bottom of the stack;
 2. carries each card under the phone and holds it there;
 3. waits for the app to read it;
-4. drops it into the **GOOD** bin, or the **PROBLEM** bin if the app couldn't identify it.
+4. slides it into the **GOOD** drawer, or drops it into the **PROBLEM** drawer if the app couldn't identify it.
+
+Both drawers pull out to empty them, without touching the flap, its servo or any wiring.
 
 **Status: a design demo, not a tested build.** The design passes its own mechanical check (below), and the STLs
 and firmware are complete enough to print and wire. The feed gap, servo angles and sensor thresholds will still
@@ -15,6 +17,7 @@ need tuning on real parts. The app also needs a **Feeder mode**, which doesn't e
 ![side](renders/03_side.png)
 ![drive train: shafts, bearings, pulleys, belts, couplers, motors](renders/04_drive_train.png)
 ![deck camera window, phone lifted off](renders/05_deck_camera_window.png)
+![sorter with both drawers part way out](renders/06_sorter_drawers.png)
 
 ## One source of truth
 
@@ -41,22 +44,25 @@ So the schematic, the model and the firmware can't drift apart. Don't edit `SCHE
 | shafts | Each shaft runs through both walls in two 625ZZ bearings, press-fitted in pockets and seated on shoulders that clear the inner ring, with a collar on each end. Its wheels sit on its axis with a 5 mm bore. A drive shaft reaches its motor through a coupler with at least 10 mm of grip on the shaft and 6 mm on the motor's shaft, coaxial, not touching inside |
 | mounts | Each motor sits flat on its bracket and each bracket flat on the wall; every bolt passes through both parts |
 | belts | Nothing but the shafts passes through a belt loop (otherwise the belt couldn't be fitted); belt and tyre stretch is 4–12 % |
-| card path | The path over the belts is clear with the finger down; the gate gap, measured from the blade's actual edge, passes one card and not two; the finger stands up to stop the card and drops under the bed; the sensor sees the card at the finger; the flap catches the card in both positions |
+| card path | The path over the belts is clear with the finger down; the gate gap, measured from the blade's actual edge, passes one card and not two; the finger stands up to stop the card and drops under the bed; the sensor sees the card at the finger; the ramp starts just past the bed and ends over the GOOD drawer; as a wall, the flap leaves the PROBLEM drawer room for a card |
+| drawers | Each drawer slides its whole way out clear of everything (0.15 mm), with the flap at rest and as a wall |
 | grounded | Every part touches something that leads to the table (nothing floats) |
 | printable | Every printed part fits a 220 × 220 × 250 printer |
 | up to date | `SCHEMATIC.svg` and `layout.h` were generated from this exact `layout.py` |
 
 CI runs it on every push and pull request. It was also tested by breaking the design on purpose. It caught each
 fault: a shaft cut too short for the coupler, a motor 1.5 mm off axis, a missing bearing pocket, a pulley off
-its shaft, a pulley rubbing a wall, a gate blade 0.3 mm high, and a bracket 2 mm off the wall.
+its shaft, a pulley rubbing a wall, a gate blade 0.3 mm high, a bracket 2 mm off the wall,
+a GOOD drawer whose sides reach under the flap's hub, a PROBLEM drawer wall tall enough to hit the ramp, and a drawer
+that can't slide far enough to come out.
 
 ## How it works
 
 See **[SCHEMATIC.svg](SCHEMATIC.svg)**. The card travels along +x:
 
 ```
- hopper ──feed roller──► 2 O-ring belts ──► stop finger (phone 66 mm above) ──► sorter flap ─┬─► GOOD bin (near)
- (100 cards, weighted)   M1                 M2               SV1                SV2          └─► PROBLEM bin (far)
+ hopper ──feed roller──► 2 O-ring belts ──► stop finger (phone 66 mm above) ──► sorter flap ─┬─► ramp (rest) ─► GOOD drawer (far)
+ (100 cards, weighted)   M1                 M2               SV1                SV2          └─► wall (bad card) ─► PROBLEM drawer (near)
 ```
 
 - **Hopper.** The stack sits on the bed with a printed weight on top. The feed roller's two O-ring tyres stand
@@ -71,10 +77,17 @@ See **[SCHEMATIC.svg](SCHEMATIC.svg)**. The card travels along +x:
   centred under the camera. 8° DOWN, the blade drops 1.6 mm below the bed.
 - **Card sensor.** A TCRT5000 looks up through a window just before the finger. It sees the card only once the
   card is within about 8 mm of the finger. The belts then run 14 mm more, so the card squares up on the finger.
-- **Sorter.** A flap on an SG90 is hinged over the divider between the two bins:
-  - at 25° it is a ramp from just past the end of the bed down over the divider, so the card goes into the far bin:
-    **PROBLEM**;
-  - at 90° it is a wall, so the card drops off the end of the bed into the near bin: **GOOD**.
+- **Sorter.** A flap on an SG90 is hinged between two drawers:
+  - **at rest** it is a 28° ramp from just past the end of the bed down over the near drawer, so the card slides into
+    the far drawer: **GOOD**. Good cards never move the servo;
+  - **for a bad card only** it stands up to 90° as a wall, so the card drops off the end of the bed into the near
+    drawer: **PROBLEM**. Then it goes straight back to the ramp.
+- **Drawers.** Both ride on the sorter's floor, under the flap's whole swing:
+  - the GOOD drawer (95 mm long inside, 57 mm walls) pulls straight out of the far end. Under the ramp's end there
+    is 34 mm of stack height, about 109 cards lying flat, and cards pile further along the drawer too. Empty it every
+    100 or so;
+  - the PROBLEM drawer (68 mm inside) pulls out of the −y side, away from the motors and the flap servo.
+  Each has a finger notch at the top of its outer wall. Nothing else holds them, so they lift right out.
 
 ### What holds each moving part
 
@@ -89,7 +102,7 @@ each end, against the inner ring, stops the shaft sliding.
 - **Belt drive shaft** (130 mm): two pulleys, coupled to **M2** the same way as M1.
 - **Stop finger:** a lever screwed to the SG90's horn. The servo passes through a plate under the bed and is held
   by its two tab screws.
-- **Sorter flap:** its 8 mm hub turns in a 9 mm hole in the +y wall. The SG90's round horn is screwed to the end
+- **Sorter flap:** its 8 mm hub turns in a 9 mm hole in the +y wall of the sorter. The SG90's round horn is screwed to the end
   of the hub there. The −y end turns on the plain shank of an M3 screw through the −y wall.
 
 ### How the phone and the feeder talk
@@ -140,7 +153,9 @@ orientation.
 | `phone_deck.stl` | 1 | Matte black. A 48 × 51 mm camera window under the phone's top end clears all three lenses |
 | `sensor_clip.stl` | 1 | Black, so room light doesn't reach the light sensors |
 | `light_box_x2.stl` | 2 | White: the jig's LED boxes |
-| `feeder_sorter.stl` | 1 | Matte black. The bins, the divider and the flap servo plate |
+| `feeder_sorter.stl` | 1 | Matte black. Floor, side walls and the flap servo plate. Prints floor down |
+| `drawer_good.stl` | 1 | The GOOD drawer (green in the renders) |
+| `drawer_problem.stl` | 1 | The PROBLEM drawer (red in the renders) |
 | `sorter_flap.stl` | 1 | |
 
 Bought (prices are typical, **not checked**: look them up before you order):
@@ -180,7 +195,7 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 5. **Frame onto the base plate** (4 pegs), **hopper** onto the bed (2 pegs), **blade** into its grooves.
 6. **Sorter.** Fit the flap: its hub goes through the +y wall hole, then the M3 pivot screw goes through the −y
    wall into the hub. Screw the round horn to the hub end, push the servo's spline into it, and screw the servo's
-   tabs to its plate. Butt the sorter against the base plate.
+   tabs to its plate. Butt the sorter against the base plate, then slide in both drawers.
 7. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
 
 ## Wiring
@@ -216,7 +231,7 @@ First-run checks:
 - if a motor turns backwards, set its `FEED_DIR` or `BELT_DIR` to −1 in `layout.py` and re-run `make_docs.py`;
 - the finger should stand up at `STOP_UP_US` and drop at `STOP_DOWN_US`. If the servo was mounted the other way,
   swap them;
-- mount the flap's horn so that `write(25)` gives the ramp and `write(90)` the wall.
+- mount the flap's horn so that `write(28)` gives the ramp and `write(90)` the wall.
 
 ## Limits and what to tune
 

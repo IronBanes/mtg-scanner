@@ -1,7 +1,7 @@
 // MTG Scanner auto-feeder: ESP32 firmware (concept demo, untested on hardware).
 //
 // Loop: feed one card from the hopper -> carry it onto the stop finger under the phone -> wait for the phone's
-// verdict -> set the sorter flap -> drop the finger and run the card off the belts into its bin -> repeat until the
+// verdict -> (bad card: flap up) -> drop the finger and run the card off the belts into its drawer -> repeat until the
 // hopper is empty.
 //
 // Every pin, distance and servo setting comes from layout.h, which make_docs.py writes from the same layout.py the
@@ -101,15 +101,16 @@ bool feedOne() {
   release(BELT_PINS);
   return true;
 }
-// Drop the card into the bin the flap points at.
+// Run the card off the belts into its drawer. The flap rests as the ramp to the GOOD drawer; it stands up as a
+// wall only for a bad card (which then drops into the PROBLEM drawer) and goes straight back afterwards.
 void eject(bool isGood) {
-  flapServo.write(isGood ? FLAP_GOOD_DEG : FLAP_PROBLEM_DEG);
-  delay(350);
+  if (!isGood) { flapServo.write(FLAP_PROBLEM_DEG); delay(350); }
   stopServo.writeMicroseconds(STOP_DOWN_US);
   delay(150);
   run(EJECT_MM, false);
   release(BELT_PINS);
   stopServo.writeMicroseconds(STOP_UP_US);
+  if (!isGood) { delay(400); flapServo.write(FLAP_GOOD_DEG); delay(350); }   // card has dropped: back to the ramp
 }
 
 // ---------------------------------------------------------------- setup and loop

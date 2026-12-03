@@ -309,7 +309,7 @@ def draw_side(sv, pan):
     # the other positions of the moving parts, as ghosts
     for n in ('Stop_finger',):
         pan.part(L.get(n), 'xz', 0.0, angle=L.FINGER_DOWN, style='ghost')
-    pan.part(L.get('Sorter_flap'), 'xz', 0.0, angle=L.FLAP_GOOD, style='ghost')
+    pan.part(L.get('Sorter_flap'), 'xz', 0.0, angle=L.FLAP_WALL, style='ghost')
 
 
 def draw_top(sv, pan, hide=()):
@@ -389,8 +389,12 @@ def shaft_lines():
                 'through the plate under the bed (2 x M2 tab screws). UP holds the card; %.0f deg DOWN drops the '
                 'blade under the bed.' % (L.PIV_X, L.PIV_Z, L.FINGER_DOWN))
     rows.append('**Sorter flap**: its Ø%.0f hub turns in a Ø%.0f hole in the +y wall, where the SG90\'s round horn '
-                'is screwed to its end; the -y end turns on the plain shank of an M3 screw in the -y wall.' %
-                (2 * L.FLAP_HUB_R, 2 * L.FLAP_HUB_R + 1))
+                'is screwed to its end; the -y end turns on the plain shank of an M3 screw in the -y wall. It rests '
+                'as a %.0f deg ramp (GOOD) and stands up to %.0f deg only for a bad card.' %
+                (2 * L.FLAP_HUB_R, 2 * L.FLAP_HUB_R + 1, L.FLAP_RAMP, L.FLAP_WALL))
+    rows.append('**Drawers**: both ride on the sorter floor between its side walls, 0.5 mm clear, under the flap. '
+                'PROBLEM (near) pulls out the -y side, GOOD (far) out the end, by the notch at the top of each; '
+                'neither touches the flap or its servo.')
     return rows
 
 
@@ -436,7 +440,7 @@ def header_text(h):
         '',
         '// servos',
         'const int STOP_UP_US = %d, STOP_DOWN_US = %d;  // stop finger: %.0f deg apart' % (L.STOP_UP_US, L.STOP_DOWN_US, L.FINGER_DOWN),
-        'const int FLAP_PROBLEM_DEG = %d, FLAP_GOOD_DEG = %d;  // = the flap\'s angle above level' % (L.FLAP_PROBLEM, L.FLAP_GOOD),
+        'const int FLAP_PROBLEM_DEG = %d, FLAP_GOOD_DEG = %d;  // flap angle above level: GOOD = ramp (rest), PROBLEM = wall' % (L.FLAP_PROBLEM, L.FLAP_GOOD),
         'const unsigned long RESULT_TIMEOUT_MS = %d;' % L.RESULT_TIMEOUT_MS,
         ''])
 
@@ -451,11 +455,11 @@ def make(errs, notes):
             size=13, anchor='middle', colour='#555')
     ok = not errs
     sv.text(W / 2, 88, ('Mechanical check: PASS, 0 problems' if ok else 'Mechanical check: %d PROBLEMS' % len(errs)) +
-            ' (overlap, spin clearance, swing, shafts, mounts, belts, card path, grounded, printable)',
+            ' (overlap, spin clearance, swing, shafts, mounts, belts, card path, drawers, grounded, printable)',
             size=14, anchor='middle', colour='#1d7a3a' if ok else '#c0392b', bold=True)
 
     # ---------- 1. side view
-    pan = Panel(sv, 30, 135, 1340, 560, -140, 240, -6, 165, '1. Side view, cut down the middle (y = 0; belts and '
+    pan = Panel(sv, 30, 135, 1340, 560, -140, 272, -6, 165, '1. Side view, cut down the middle (y = 0; belts and '
                 'pulleys cut at y = +25). Faded: parts behind the far wall. Dashed: the other position of each moving part')
     draw_side(sv, pan)
     B = L.BED
@@ -474,24 +478,27 @@ def make(errs, notes):
     pan.callout('SV1', (L.PIV_X + 6, L.PIV_Z - 3), (L.PIV_X + 2, 38))
     pan.callout(15, (L.X_SENS, B - 7), (L.X_SENS + 8, 38))
     pan.callout(16, (40, L.DT - 2), (75, L.DT + 6))
-    pan.callout(20, (120, L.HINGE_Z + 20), (120, 120))
-    pan.callout('SV2', (L.HINGE_X + 3, L.HINGE_Z - 8), (190, 120))
-    pan.callout(19, (228, 30), (228, 120))
+    rz = lambda x: L.BED - 1.5 - (x - (L.X1 + 2.5)) * math.tan(math.radians(L.FLAP_RAMP))   # ramp top at x
+    pan.callout(20, (120, rz(120)), (120, 120))
+    pan.callout('SV2', (L.HINGE_X + 3, L.HINGE_Z - 8), (200, 120))
+    pan.callout(19, (235, 1.5), (250, 30))
+    pan.callout(23, (L.HINGE_X - 6, 20), (L.HINGE_X - 20, 50))
+    pan.callout(24, (L.SORTER_X1 - 3, 40), (L.SORTER_X1 - 10, 90))
     pan.callout(21, (-90, 12), (-60, 30))
     pan.callout('M1', (L.X_ROLL - 8, L.Z_ROLL + 10), (-100, B + 18))
     pan.callout('M2', (L.X_HEAD + 8, L.Z_PUL + 10), (100, B + 18))
     pan.callout(18, (0, B + 50), (-30, B + 62))
     pan.note(-5, L.DT + 15, 'phone (camera down)', colour='#fff', anchor='middle')
-    pan.dim((150, 0), (150, B), 'bed %.0f' % B, off=(85, 0))
+    pan.dim((267, 0), (267, B), 'bed %.0f' % B, off=(0, 0))
     pan.dim((0, B + 0.8), (0, B + 0.8 + L.LENS_H), 'lens %.0f' % L.LENS_H, off=(-18, 0))
     pan.dim((L.X_TAIL, L.Z_PUL), (L.X_HEAD, L.Z_PUL), 'pulleys %.0f apart' % (L.X_HEAD - L.X_TAIL), off=(0, -30))
     pan.dim((L.X_ROLL, L.Z_ROLL), (L.X_TAIL, L.Z_PUL), '%.0f' % (L.X_TAIL - L.X_ROLL), off=(0, -30))
     pan.dim((-L.CARD_W / 2, B + 1), (L.X_STOP, B + 1), 'card %.0f, stops centred' % L.CARD_W, off=(0, 12))
     pan.note(L.X_GATE + 4, B + 4, 'gate %.2f over the roller' % L.GATE, size=11, colour='#b0306a')
-    pan.note(L.HINGE_X - 70, L.HINGE_Z + 6, 'PROBLEM: ramp %.0f deg' % L.FLAP_PROBLEM, size=12, colour='#a3281c', bold=True)
-    pan.note(L.HINGE_X + 8, L.HINGE_Z + 70, 'GOOD: wall (dashed)', size=12, colour='#1d6b33', bold=True)
-    pan.note(110, 8, 'GOOD bin', size=13, colour='#1d6b33', bold=True, anchor='middle')
-    pan.note(192, 8, 'PROBLEM bin', size=13, colour='#a3281c', bold=True, anchor='middle')
+    pan.note(L.HINGE_X - 72, L.HINGE_Z + 2, 'GOOD (rest): ramp %.0f deg' % L.FLAP_RAMP, size=12, colour='#1d6b33', bold=True)
+    pan.note(L.HINGE_X + 8, L.HINGE_Z + 70, 'PROBLEM: wall (dashed)', size=12, colour='#a3281c', bold=True)
+    pan.note(118, 14, 'PROBLEM drawer', size=13, colour='#a3281c', bold=True, anchor='middle')
+    pan.note(210, 24, 'GOOD drawer', size=13, colour='#1d6b33', bold=True, anchor='middle')
     (fx0, fy0), (fx1, fy1) = pan.P(-125, B + 3), pan.P(L.X1 - 3, B + 3)
     sv.out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#e07b00" stroke-width="2.5" '
                   'stroke-dasharray="10 6" marker-end="url(#flow)"/>' % (fx0, fy0 - 18, fx1, fy1 - 18))
@@ -499,7 +506,7 @@ def make(errs, notes):
     pan.frame()
 
     # ---------- 2. top view
-    pan = Panel(sv, 30, 745, 1340, 660, -140, 240, -62, 112, '2. Top view, bed and phone removed. Each part cut at its '
+    pan = Panel(sv, 30, 745, 1340, 660, -140, 272, -62, 112, '2. Top view, bed and phone removed. Each part cut at its '
                 'own height (shafts at their centre line). Dashed: the card at the station, the hopper and the flap')
     draw_top(sv, pan)
     for key, lab in (('feed', 8), ('tail', 10), ('head', 11)):
@@ -520,14 +527,16 @@ def make(errs, notes):
     pan.callout('SV1', (L.PIV_X + 5, -5), (L.PIV_X - 5, -28))
     pan.callout(15, (L.X_SENS, L.Y_SENS), (L.X_SENS + 6, -34))
     pan.callout(2, (L.X0 + 2, 0), (L.X0 + 14, 26))
-    pan.callout(19, (200, -46), (200, -58))
+    pan.callout(19, (235, -L.SW0 - 1), (235, -58))
+    pan.callout(23, (120, -L.SW1 + 1), (120, -58))
+    pan.callout(24, (230, 0), (250, 26))
     pan.callout(20, (L.HINGE_X - 40, 0), (L.HINGE_X - 30, 26))
     pan.callout('SV2', (L.HINGE_X, 70), (L.HINGE_X + 40, 92))
     pan.callout(22, (-22, 26), (-2, 52))
     pan.callout(21, (-88, 0), (-88, 22))
     pan.dim((L.X_ROLL, -48), (L.X_TAIL, -48), '%.0f' % (L.X_TAIL - L.X_ROLL), off=(0, -6))
     pan.dim((L.X_TAIL, -48), (L.X_HEAD, -48), '%.0f' % (L.X_HEAD - L.X_TAIL), off=(0, -6))
-    pan.dim((215, -L.WALL_IN), (215, L.WALL_IN), 'between walls %.0f' % (2 * L.WALL_IN), off=(0, 0))
+    pan.dim((75, -L.WALL_IN), (75, L.WALL_IN), 'between walls %.0f' % (2 * L.WALL_IN), off=(0, 0))
     pan.frame()
 
     # ---------- 3. drive sections
@@ -585,24 +594,31 @@ def make(errs, notes):
     pan.note(L.PIV_X + 2, 89.5, 'sensor sees it from x ~%.0f; belts then run %.0f mm more' % (L.X_SENS - 3, L.SETTLE_MM), size=12)
     pan.frame()
 
-    pan = Panel(sv, 710, y4, 660, 420, 70, 236, -2, 132, '5. Sorter')
-    sv.text(710, y4 + 440, 'Cut at y = 0. Solid: flap at PROBLEM (ramp). Dashed: GOOD (wall). Servo (behind) faded.',
+    pan = Panel(sv, 710, y4, 660, 420, 70, 272, -2, 132, '5. Sorter')
+    sv.text(710, y4 + 440, 'Cut at y = 0. Solid: flap at rest, GOOD (ramp). Dashed: PROBLEM (wall). Drawers slide out: arrows.',
             size=13, colour='#555')
-    for n in ('Base_plate', 'Feeder_frame', 'Feeder_sorter', 'Good pile', 'Problem pile', 'Belt +y'):
+    for n in ('Base_plate', 'Feeder_frame', 'Feeder_sorter', 'Drawer_problem', 'Drawer_good', 'Good pile', 'Problem pile',
+              'Belt +y'):
         pan.part(L.get(n), 'xz', L.Y_BELT if n.startswith('Belt') else 0.0)
     pan.part(L.get('Pulley head +y'), 'xz', L.Y_BELT)
     pan.part(L.get('Servo flap'), 'xz', 70.0, style='behind')
     pan.part(L.get('Sorter_flap'), 'xz', 0.0)
-    pan.part(L.get('Sorter_flap'), 'xz', 0.0, angle=L.FLAP_GOOD, style='ghost')
+    pan.part(L.get('Sorter_flap'), 'xz', 0.0, angle=L.FLAP_WALL, style='ghost')
     hx, hz = L.HINGE_X, L.HINGE_Z
     pan.callout(20, (hx - 50, hz + 25), (hx - 50, 110))
     pan.callout('SV2', (hx + 4, hz - 10), (hx + 40, hz - 10))
-    pan.callout(19, (hx, 15), (hx + 30, 22))
-    pan.dim((hx, 0), (hx, hz), 'hinge %.1f' % hz, off=(-60, 0))
-    pan.note(hx - 30, hz + 4, '%.0f deg' % L.FLAP_PROBLEM, size=12, colour='#a3281c', bold=True)
+    pan.callout(19, (hx - 2, 5), (hx - 12, 70))
+    pan.callout(23, (hx - 6, 25), (hx - 25, 50))
+    pan.callout(24, (L.SORTER_X1 - 3, 50), (L.SORTER_X1 - 15, 85))
+    pan.dim((hx, 0), (hx, hz), 'hinge %.1f' % hz, off=(-48, 0))
+    pan.note(hx - 34, hz + 4, '%.0f deg' % L.FLAP_RAMP, size=12, colour='#1d6b33', bold=True)
     pan.note(L.X1 + 3, L.BED + 6, 'bed ends x = %.0f' % L.X1, size=12)
-    pan.note(100, 14, 'GOOD', size=14, colour='#1d6b33', bold=True)
-    pan.note(190, 14, 'PROBLEM', size=14, colour='#a3281c', bold=True)
+    pan.note(96, 12, 'PROBLEM', size=14, colour='#a3281c', bold=True)
+    pan.note(190, 12, 'GOOD', size=14, colour='#1d6b33', bold=True)
+    pan.note(118, -0.5, 'slides out -y (toward you)', size=11, colour='#555', anchor='middle')
+    (ax0, ay0), (ax1, ay1) = pan.P(L.SORTER_X1 - 4, 30), pan.P(L.SORTER_X1 + 8, 30)
+    sv.out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#e07b00" stroke-width="2.5" '
+                  'marker-end="url(#flow)"/>' % (ax0, ay0, ax1, ay1))
     pan.frame()
 
     # ---------- 6. how the moving parts are held
@@ -625,7 +641,7 @@ def make(errs, notes):
            'b. Roller stops. Belts run until the IR sensor sees the card (at most %.0f mm, else: hopper empty or jam).' % L.SEEK_MM,
            'c. Belts run %.0f mm more: the card stops square on the finger, centred under the camera. Belts stop.' % L.SETTLE_MM,
            'd. The app reads it and lights a patch: left = GOOD, right = PROBLEM (nothing in %.0f s = PROBLEM).' % (L.RESULT_TIMEOUT_MS / 1000),
-           'e. Flap to %.0f deg (GOOD) or %.0f deg (PROBLEM). Finger DOWN. Belts run %.0f mm: the card leaves the belts.' % (L.FLAP_GOOD, L.FLAP_PROBLEM, L.EJECT_MM),
+           'e. GOOD: the flap stays a %.0f deg ramp. PROBLEM: it stands up to %.0f deg. Finger DOWN. Belts run %.0f mm: the card leaves the belts; after a PROBLEM card the flap goes back to the ramp.' % (L.FLAP_RAMP, L.FLAP_WALL, L.EJECT_MM),
            'f. Finger UP, wait for READY (both patches lit), next card. About %.0f s a card, 100 cards in about %.0f minutes.' %
            (sum((L.FEED_MM, 20, L.SETTLE_MM, L.EJECT_MM)) / L.MM_PER_S + 4, (sum((L.FEED_MM, 20, L.SETTLE_MM, L.EJECT_MM)) / L.MM_PER_S + 4) * 100 / 60)]
     sv.lines(40, y7 + 24, seq)
@@ -685,7 +701,7 @@ def make(errs, notes):
     sv.text(30, y, '10. Mechanical check (check_layout.py)', size=17, bold=True)
     y += 22
     rows = (['PASS: no part overlaps another; everything that turns clears fixed parts by 0.5 mm; the finger and the flap '
-             'clear everything over their full travel;',
+             'clear everything over their full travel; both drawers slide right out with the flap either way;',
              'every shaft runs through both walls in two seated 625ZZ bearings with collars; both motors reach their '
              'shafts through a coupler; nothing passes through a belt loop;',
              'the card path is clear; nothing floats; every printed part fits the printer.'] if ok else

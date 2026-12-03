@@ -44,13 +44,14 @@ def torus(x, z, y, R, r, a0=0.0, a1=360.0):
 PARTS = []
 
 
-def part(name, kind, mat, add, sub=(), *, group=None, pose=None, swing=None, stl=None, label=None, desc='',
-         buy=''):
+def part(name, kind, mat, add, sub=(), *, group=None, pose=None, swing=None, slide=None, stl=None, label=None,
+         desc='', buy=''):
     """kind: 'printed', 'bought', 'ref' (checked, not made: cards, the phone), 'marker' (drawing aid, not checked).
     group: parts that turn together (a shaft and what is fixed to it). pose: (px, pz, deg), the part is turned deg
-    about the +y axis through (px, pz) (Blender's rotation sense). swing: angles (deg) it moves through."""
+    about the +y axis through (px, pz) (Blender's rotation sense). swing: angles (deg) it moves through.
+    slide: (dx, dy, dz) a drawer travels to come right out."""
     p = dict(name=name, kind=kind, mat=mat, add=list(add), sub=list(sub), group=group, pose=pose, swing=swing,
-             stl=stl, label=label, desc=desc, buy=buy)
+             slide=slide, stl=stl, label=label, desc=desc, buy=buy)
     PARTS.append(p)
     return p
 
@@ -63,7 +64,7 @@ def get(name):
 
 
 # ---------------------------------------------------------------------------------------------- key numbers
-BED = 85.0                     # top of the card bed. High enough that the bins under the sorter hold the cards
+BED = 85.0                     # top of the card bed. High enough that the drawers under the sorter hold the cards
 CARD_W, CARD_L, CARD_T = 63.0, 88.0, 0.31   # unsleeved card: x, y, thickness
 HY = CARD_L / 2 + 1.0          # card guide inner face: 1 mm clear each side
 LENS_H = 66.0                  # lens above the card (Auto lens, as in the jig)
@@ -97,13 +98,19 @@ X_SENS, Y_SENS = 26.0, -10.0   # IR card sensor: sees the card only once it is w
 PIV_X, PIV_Z = -22.0, BED - 12.0   # stop-finger servo shaft
 FINGER_DOWN = 8.0              # degrees the finger turns from UP (holds the card) to DOWN (below the bed)
 
-HINGE_X = 156.0                # sorter flap hinge (on the divider)
-FLAP_PROBLEM, FLAP_GOOD = 25.0, 90.0   # flap angle above level: 25 = ramp to the far bin, 90 = wall (near bin)
+HINGE_X = 159.0                # sorter flap hinge, between the two drawers
+FLAP_RAMP, FLAP_WALL = 28.0, 90.0   # flap angle above level
+FLAP_GOOD, FLAP_PROBLEM = FLAP_RAMP, FLAP_WALL   # rest = ramp: cards slide to the far drawer (GOOD). Bad card:
+#                                                  it lifts to a wall and the card drops into the near drawer (PROBLEM)
 FLAP_HUB_R, FLAP_T = 4.0, 2.5
-_t = math.radians(FLAP_PROBLEM)
+_t = math.radians(FLAP_RAMP)
 # the ramp's high corner sits 2.5 mm past the bed's end and 1.5 mm under it, so a card leaving the bed lands on it
 FLAP_L = math.ceil((HINGE_X + FLAP_HUB_R * math.sin(_t) - (X1 + 2.5)) / math.cos(_t) * 2) / 2
 HINGE_Z = round((BED - 1.5) - (FLAP_L * math.sin(_t) + FLAP_HUB_R * math.cos(_t)), 2)
+SW0, SW1 = 49.0, 51.5          # sorter side walls, |y|: 0.5 mm outside the drawers
+SFLOOR = 3.0                   # sorter floor; both drawers ride on it
+SORTER_X1 = 262.0              # far end of the sorter (open: the GOOD drawer slides out here)
+DRAWER_TRAVEL = dict(good=105.0, problem=102.0)   # how far each drawer slides to come right out
 
 PILLAR_X, PILLAR_Y = 36.0, 66.0   # pillars clear the shaft ends (|y| <= 58.5)
 DT = BED + 0.8 + LENS_H - 5.0  # top of the phone deck (the phone's back; the lens sits ~5 mm inside the case)
@@ -382,46 +389,72 @@ def _build():
         part('Diffuser %s' % ('+y' if s > 0 else '-y'), 'printed', 'white', [box(-40, 40, a, b, BED + 20, BED + 49)],
              label=18, desc='White diffuser panel')
 
-    # ---------- SORTER: GOOD bin (near), divider + flap hinge, PROBLEM bin (far)
+    # ---------- SORTER: frame (floor, side walls, flap + servo) and two slide-out drawers.
+    # Near drawer (under the ramp) = PROBLEM, slides out the -y side. Far drawer = GOOD, slides out the far end.
+    # The flap and its servo stay in the frame: the drawers come out with the flap in either position.
     hz, hx = HINGE_Z, HINGE_X
-    sv = (hx, hz)
-    add = [box(83, 230, -53, 70, 0, 4),
-           box(83, 230, HY, HY + 2.5, 4, BED - 10), box(83, 230, -HY - 2.5, -HY, 4, BED - 10),
-           box(hx - 2, hx + 2, -HY, HY, 4, hz - FLAP_HUB_R - 1),               # divider
-           box(226, 230, -HY - 2.5, HY + 2.5, 4, BED - 10),                   # far end wall
-           box(hx - 14, hx + 14, 63.3, 65.8, 4, hz + 14)]                     # flap-servo plate
+    F = SFLOOR
+    PX0, PX1 = 83.5, hx - 5.0          # PROBLEM drawer, x
+    GX0, GX1 = hx, SORTER_X1 - 1       # GOOD drawer, x
+    WY0 = PX1 + 0.3                    # the -y wall starts past the PROBLEM drawer (which slides out under nothing)
+    add = [box(83, SORTER_X1, -53, 70, 0, F),                                   # floor
+           box(83, SORTER_X1, SW0, SW1, 0, BED - 10),                           # +y wall: flap hub + servo side
+           box(WY0, SORTER_X1, -SW1, -SW0, 0, BED - 10),                        # -y wall: flap pivot screw
+           box(WY0, GX0 - 0.3, -SW0, SW0, F, F + 4),                            # rib between the drawers
+           box(hx - 14, hx + 14, SW1 + 15.8, SW1 + 18.3, 0, hz + 14)]           # flap-servo plate
     tz0 = hz - 5.2
-    sub = [cy(hx, hz, FLAP_HUB_R + 0.5, HY - 0.1, HY + 2.6),                  # flap hub turns in this hole
-           cy(hx, hz, 1.7, -HY - 2.6, -HY + 0.1),                             # pivot screw hole
-           box(hx - 6.4, hx + 6.4, 63.2, 65.9, hz - 16.8, hz + 6.4)]          # servo body passes through
-    sub += [cy(hx, tz, 1.0, 63.2, 65.9) for tz in (tz0 - 13.75, tz0 + 13.75)]
+    sub = [cy(hx, hz, FLAP_HUB_R + 0.5, SW0 - 0.1, SW1 + 0.1),                  # flap hub turns in this hole
+           cy(hx, hz, 1.7, -SW1 - 0.1, -SW0 + 0.1),                             # pivot screw hole
+           box(hx - 6.4, hx + 6.4, SW1 + 15.7, SW1 + 18.4, hz - 16.8, hz + 6.4)]  # servo body passes through
+    sub += [cy(hx, tz, 1.0, SW1 + 15.7, SW1 + 18.4) for tz in (tz0 - 13.75, tz0 + 13.75)]
     part('Feeder_sorter', 'printed', 'black', add, sub, stl='feeder_sorter.stl', label=19,
-         desc='Butts on the base plate after the bed. Near bin = GOOD, far bin = PROBLEM. The flap pivots on the '
-              'servo (+y wall) and a screw (-y wall), over the divider')
-    t = FLAP_PROBLEM
+         desc='Butts on the base plate after the bed. Holds the flap (servo on the +y wall, pivot screw in the -y '
+              'wall) and the two drawers. Prints floor down, no supports')
+    # PROBLEM drawer: open top, low near wall so a card tipping off the bed falls in; finger notch in its front
+    add = [box(PX0, PX1, -48.5, 48.5, F, F + 2),
+           box(PX0, PX0 + 1.5, -48.5, 48.5, F, F + 9),                          # near wall (low)
+           box(PX1 - 1.5, PX1, -48.5, 48.5, F, 32),                             # far wall, under the flap's hub
+           box(PX0, PX1, 46.5, 48.5, F, 32),                                    # back (+y)
+           box(PX0, PX1, -SW1, -46.5, F, 32)]                                   # front (-y): fills the open side
+    part('Drawer_problem', 'printed', 'red', add, [box(108, 129, -SW1 - 0.1, -48.5, 22, 32.1)],
+         slide=(0, -DRAWER_TRAVEL['problem'], 0), stl='drawer_problem.stl', label=23,
+         desc='PROBLEM drawer (near, under the ramp). Pull it out the -y side by the notch in its front')
+    add = [box(GX0, GX1, -48.5, 48.5, F, F + 2),
+           box(GX0, GX0 + 2, -48.5, 48.5, F, F + 13),                           # near wall: low, under the hub
+           box(GX0, GX1, 46.5, 48.5, F, F + 13), box(GX0, GX1, -48.5, -46.5, F, F + 13),
+           box(hx + FLAP_HUB_R + 1, GX1, 46.5, 48.5, F + 13, 60),               # tall sides past the flap's sweep
+           box(hx + FLAP_HUB_R + 1, GX1, -48.5, -46.5, F + 13, 60),
+           box(GX1 - 5, GX1, -48.5, 48.5, F, 60)]                               # far wall
+    part('Drawer_good', 'printed', 'green', add, [box(GX1 - 2, GX1 + 0.1, -15, 15, 46, 60.1)],
+         slide=(DRAWER_TRAVEL['good'], 0, 0), stl='drawer_good.stl', label=24,
+         desc='GOOD drawer (far end). Pull it straight out the end by the notch in its far wall')
+    t = FLAP_RAMP
+    sw = [FLAP_RAMP, FLAP_WALL]
     part('Sorter_flap', 'printed', 'blue',
          [box(hx - FLAP_L, hx, -CARD_L / 2, CARD_L / 2, hz + FLAP_HUB_R - FLAP_T, hz + FLAP_HUB_R),
-          cy(hx, hz, FLAP_HUB_R, -CARD_L / 2, HY + 5.5)],
+          cy(hx, hz, FLAP_HUB_R, -CARD_L / 2, SW1 + 3)],
          [cy(hx, hz, 1.5, -CARD_L / 2 - 0.1, -CARD_L / 2 + 4)], group='flap', pose=(hx, hz, t),
-         swing=[FLAP_PROBLEM, FLAP_GOOD], stl='sorter_flap.stl', label=20,
-         desc='%.0f deg (drawn): a ramp from just past the bed down over the divider: PROBLEM (far bin). '
-              '%.0f deg: a wall on the divider: the card drops into the near bin, GOOD' % (FLAP_PROBLEM, FLAP_GOOD))
-    part('Horn flap', 'bought', 'servo', [cy(hx, hz, 10, HY + 5.5, HY + 7), cy(hx, hz, 3.5, HY + 7, HY + 9.5)],
-         [cy(hx, hz, 2.4, HY + 5, HY + 10)], group='flap', pose=(hx, hz, t), swing=[FLAP_PROBLEM, FLAP_GOOD],
+         swing=sw, stl='sorter_flap.stl', label=20,
+         desc='%.0f deg (drawn, rest): a ramp from just past the bed down over the PROBLEM drawer: cards slide into '
+              'the GOOD drawer. %.0f deg (bad card only): a wall: the card drops into the PROBLEM drawer'
+              % (FLAP_RAMP, FLAP_WALL))
+    part('Horn flap', 'bought', 'servo', [cy(hx, hz, 10, SW1 + 3, SW1 + 4.5), cy(hx, hz, 3.5, SW1 + 4.5, SW1 + 7)],
+         [cy(hx, hz, 2.4, SW1 + 2.5, SW1 + 7.5)], group='flap', pose=(hx, hz, t), swing=sw,
          label='SV2', desc='The servo\'s round horn, screwed to the end of the flap\'s hub')
-    part('Screw flap pivot', 'bought', 'metal', [cy(hx, hz, 2.75, -HY - 5.5, -HY - 2.5), cy(hx, hz, 1.5, -HY - 2.5, -CARD_L / 2 + 4)],
-         group='flap', pose=(hx, hz, t), swing=[FLAP_PROBLEM, FLAP_GOOD], label='S',
+    part('Screw flap pivot', 'bought', 'metal', [cy(hx, hz, 2.75, -SW1 - 3, -SW1), cy(hx, hz, 1.5, -SW1, -CARD_L / 2 + 4)],
+         group='flap', pose=(hx, hz, t), swing=sw, label='S',
          desc='M3 x 10 screw, threaded into the flap hub: its plain shank turns in the -y wall', buy='M3 x 10 screw')
     part('Servo flap', 'bought', 'servo',
-         [cy(hx, hz, 2.4, HY + 7.5, HY + 11.5), box(hx - 5.9, hx + 5.9, HY + 11.5, HY + 34.2, hz - 16.3, hz + 5.9),
-          box(hx - 5.9, hx + 5.9, 60.8, 63.3, hz - 21.3, hz + 10.9)],
-         [cy(hx, tz, 1.1, 60.7, 63.4) for tz in (tz0 - 13.75, tz0 + 13.75)], label='SV2',
+         [cy(hx, hz, 2.4, SW1 + 5, SW1 + 9), box(hx - 5.9, hx + 5.9, SW1 + 9, SW1 + 31.7, hz - 16.3, hz + 5.9),
+          box(hx - 5.9, hx + 5.9, SW1 + 13.3, SW1 + 15.8, hz - 21.3, hz + 10.9)],
+         [cy(hx, tz, 1.1, SW1 + 13.2, SW1 + 15.9) for tz in (tz0 - 13.75, tz0 + 13.75)], label='SV2',
          desc='SG90 servo: turns the flap. Its body goes through the sorter\'s servo plate', buy='SG90 micro servo')
     for i, tz in enumerate((tz0 - 13.75, tz0 + 13.75)):
-        part('Screw flap servo %d' % (i + 1), 'bought', 'metal', [cy(hx, tz, 2.0, 59.3, 60.8), cy(hx, tz, 1.0, 60.8, 65.8)],
+        part('Screw flap servo %d' % (i + 1), 'bought', 'metal',
+             [cy(hx, tz, 2.0, SW1 + 11.8, SW1 + 13.3), cy(hx, tz, 1.0, SW1 + 13.3, SW1 + 18.3)],
              label='S', desc='M2 self-tapping screw (comes with the servo)')
-    part('Good pile', 'marker', 'card', [box(84, hx - 4, -CARD_L / 2, CARD_L / 2, 4, 10)])
-    part('Problem pile', 'marker', 'cardb', [box(hx + 4, 224, -CARD_L / 2, CARD_L / 2, 4, 7)])
+    part('Good pile', 'marker', 'card', [box(GX0 + 3, GX1 - 6, -CARD_L / 2, CARD_L / 2, F + 2, F + 14)])
+    part('Problem pile', 'marker', 'cardb', [box(PX0 + 2.5, PX1 - 2.5, -CARD_L / 2, CARD_L / 2, F + 2, F + 5)])
 
     # ---------- ELECTRONICS, on the base plate under the frame (below the belts' return run)
     part('ESP32 DevKit', 'bought', 'pcb', [box(-115, -60, -14, 14, 4, 17)], label=21,
@@ -434,7 +467,7 @@ _build()
 
 
 def summary():
-    return dict(FLAP_L=FLAP_L, HINGE_Z=HINGE_Z, GATE_Z=GATE_Z, MM_PER_S=round(MM_PER_S, 1), FEED_MM=FEED_MM,
+    return dict(FLAP_L=FLAP_L, HINGE_Z=HINGE_Z, HINGE_X=HINGE_X, GATE_Z=GATE_Z, MM_PER_S=round(MM_PER_S, 1), FEED_MM=FEED_MM,
                 EJECT_MM=EJECT_MM, DT=DT)
 
 

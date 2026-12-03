@@ -11,7 +11,7 @@ with an exact boolean), so the model, the STLs, SCHEMATIC.svg and the mechanical
 the same machine. To change the design, edit layout.py, run make_docs.py (it checks it), then build() again.
 """
 import bpy, bmesh, math, os, sys
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 _here = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.path.join(JIG_DIR, 'feeder')  # noqa: F821
 H = {}
@@ -178,13 +178,13 @@ def build():
     for p in L.PARTS:
         o = make_part(p, colls[p['kind']])
         out[p['name']] = [round(v, 1) for v in o.dimensions]
-    # the flap's other position, as a wire ghost (not exported, hidden in renders)
+    # the flap's other position (the wall, for a bad card), as a wire ghost (not exported, hidden in renders)
     flap = bpy.data.objects['Sorter_flap']
     g = flap.copy()
     g.data = flap.data.copy()
-    g.name = 'Sorter_flap GOOD position (ref)'
+    g.name = 'Sorter_flap PROBLEM position (ref)'
     px, pz = L.HINGE_X, L.HINGE_Z
-    g.matrix_world = (Matrix.Translation((px, 0, pz)) @ Matrix.Rotation(math.radians(L.FLAP_GOOD), 4, 'Y') @
+    g.matrix_world = (Matrix.Translation((px, 0, pz)) @ Matrix.Rotation(math.radians(L.FLAP_WALL), 4, 'Y') @
                       Matrix.Translation((-px, 0, -pz)))
     g.display_type = 'WIRE'
     colls['ref'].objects.link(g)
@@ -242,7 +242,8 @@ def setup_render():
         look(o, target)
     cam('Cam_overview', (420, -560, 470), (40, 0, 60))
     cam('Cam_path', (360, -460, 340), (20, 0, 60))
-    cam('Cam_side', (50, -900, 75), (50, 0, 75), ortho=420)
+    cam('Cam_side', (65, -900, 75), (65, 0, 75), ortho=440)
+    cam('Cam_sorter', (330, -300, 230), (175, 0, 30), lens=45)
     cam('Cam_drive', (260, 330, 330), (0, 10, 60), lens=40)
     cam('Cam_top', (40, 0, 900), (40, 0, 0), ortho=420)
 
@@ -259,14 +260,26 @@ def render_previews(folder):
              ('Cam_drive', '04_drive_train.png', lid + ('Feeder_frame', 'Hopper', 'Gate_blade', 'Stack_weight',
                                                        'Card', 'Base_plate', 'Feeder_sorter', 'Sorter_flap', 'Horn flap',
                                                        'Servo flap', 'Screw flap', 'ESP32', 'ULN2003', 'Good pile',
-                                                       'Problem pile')),
-             ('Cam_top', '05_deck_camera_window.png', phone)]
+                                                       'Problem pile', 'Drawer')),
+             ('Cam_top', '05_deck_camera_window.png', phone),
+             # both drawers part way out: they slide past the flap and its servo
+             ('Cam_sorter', '06_sorter_drawers.png', lid)]
+    pull = {'Drawer_good': (55, 0, 0), 'Drawer_problem': (0, -55, 0), 'Good pile': (55, 0, 0),
+            'Problem pile': (0, -55, 0)}
     for cam, fn, hidden in shots:
         for o in bpy.data.objects:
-            o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap GOOD',))
+            o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap PROBLEM',))
+        moved = []
+        if fn.startswith('06'):
+            for n, d in pull.items():
+                o = bpy.data.objects[n]
+                moved.append((o, o.location.copy()))
+                o.location = o.location + Vector(d)
         sc.camera = bpy.data.objects[cam]
         sc.render.filepath = os.path.join(folder, fn)
         bpy.ops.render.render(write_still=True)
+        for o, loc in moved:
+            o.location = loc
     for o in bpy.data.objects:
         o.hide_render = False
 

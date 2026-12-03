@@ -11,10 +11,11 @@ inherit the result:
   5 mounts       motors bolt flat to their brackets, brackets bolt flat to the wall, bolts pass through both
   6 belts        nothing but the shafts passes through a belt loop (the belt could not be fitted); stretch 4-12 %
   7 card path    the card's path is clear, the gate gap is right, the finger stops and releases it, the sensor
-                 sees it at the finger, the flap catches it in both positions
-  8 grounded     every part touches something that leads to the table (nothing floats)
-  9 printable    every printed part fits a 220 x 220 x 250 printer
- 10 up to date   SCHEMATIC.svg and firmware layout.h were generated from this exact layout.py
+                 sees it at the finger, the flap sends it into the right drawer in both positions
+  8 drawers      each drawer slides right out (0.15 mm clear, the flap in either position)
+  9 grounded     every part touches something that leads to the table (nothing floats)
+  10 printable   every printed part fits a 220 x 220 x 250 printer
+ 11 up to date   SCHEMATIC.svg and firmware layout.h were generated from this exact layout.py
 """
 import hashlib, math, os, sys
 import numpy as np
@@ -483,20 +484,87 @@ def rule_card():
         fail('card path', 'FEED_MM does not push the card fully out of the hopper')
     if L.EJECT_MM < (L.X_HEAD + 1) - (L.X_STOP - L.CARD_W):
         fail('card path', 'EJECT_MM does not carry the card off the belts')
-    # f. flap
+    # f. flap and drawers. Rest = ramp: the card slides off its low end into the GOOD drawer. Bad card: the flap
+    #    stands up as a wall past the bed's end and the card drops into the PROBLEM drawer under the ramp.
     flap = L.get('Sorter_flap')
     plate = flap['add'][0]
     hx, hz = L.HINGE_X, L.HINGE_Z
-    hi_corner = to_world_pt((plate[1], 0, plate[6]), (hx, hz, L.FLAP_PROBLEM))
+    ramp = (hx, hz, L.FLAP_RAMP)
+    hi_corner = to_world_pt((plate[1], 0, plate[6]), ramp)
+    exit_pt = to_world_pt((plate[2], 0, plate[6]), ramp)
     if not (L.X1 < hi_corner[0] < L.X1 + 4 and L.BED - 3 < hi_corner[2] < L.BED):
-        fail('card path', 'PROBLEM ramp starts at %s, not just past and under the bed\'s end' % fmt(hi_corner))
-    if L.FLAP_PROBLEM < 20:
-        fail('card path', 'PROBLEM ramp is too flat for a card to slide')
-    lo, hi = part_box(flap, L.FLAP_GOOD)
+        fail('card path', "the ramp starts at %s, not just past and under the bed's end" % fmt(hi_corner))
+    if L.FLAP_RAMP < 25:
+        fail('card path', 'the ramp (%.0f deg) is too flat for a card to slide' % L.FLAP_RAMP)
+    good, prob = L.get('Drawer_good'), L.get('Drawer_problem')
+    g_lo, g_hi = part_box(good)
+    p_lo, p_hi = part_box(prob)
+    g_floor = max(q[6] for q in good['add'] if q[6] - q[5] <= 2.01 and q[2] - q[1] > 50)   # floor top
+    g_near = min((q for q in good['add'] if q[2] - q[1] <= 2.01 and q[4] - q[3] > 50), key=lambda q: q[1])  # near wall
+    if not (g_lo[0] < exit_pt[0] - 1 and g_near[2] < exit_pt[0] + 1):
+        fail('card path', "the ramp's low end (x %.1f) is not over the GOOD drawer's near wall" % exit_pt[0])
+    if g_near[6] > exit_pt[2] - 15:
+        fail('card path', "the GOOD drawer's near wall stands too close under the ramp's end")
+    inside = g_hi[0] - 5 - g_near[2]
+    if inside < L.CARD_W + 20:
+        fail('card path', 'the GOOD drawer is only %.0f mm long inside' % inside)
+    lo, hi = part_box(flap, L.FLAP_WALL)
     if lo[0] < hx - L.FLAP_HUB_R - 0.6:
-        fail('card path', 'flap at GOOD leans over the GOOD bin')
-    NOTES.append('flap: PROBLEM ramp starts at x %.1f, z %.1f (bed ends x %.1f, z %.1f); GOOD stands up to z %.0f'
-                 % (hi_corner[0], hi_corner[2], L.X1, L.BED, hi[2]))
+        fail('card path', 'the flap as a wall leans over the PROBLEM drawer')
+    p_in = (p_lo[0] + 1.5, min(p_hi[0], lo[0]) - 1.5)
+    if p_in[0] > L.X1 + 6 or p_in[1] - p_in[0] < L.CARD_W + 2:
+        fail('card path', 'the PROBLEM drawer (x %.0f..%.0f inside) does not catch a card dropping off the bed' % p_in)
+    stack = exit_pt[2] - 3 - g_floor
+    NOTES.append('flap: ramp %.0f deg from x %.1f, z %.1f (bed ends x %.0f, z %.0f) to x %.1f, z %.1f; wall up to z %.0f'
+                 % (L.FLAP_RAMP, hi_corner[0], hi_corner[2], L.X1, L.BED, exit_pt[0], exit_pt[2], hi[2]))
+    NOTES.append("GOOD drawer: %.0f mm long inside, %.0f mm of stack under the ramp's end (%.0f cards lying flat); "
+                 'PROBLEM drawer %.0f mm long inside' % (inside, stack, stack / L.CARD_T, p_in[1] - p_in[0]))
+
+
+def shifted(part, d):
+    """A copy of an un-posed part moved by d = (dx, dy, dz)."""
+    dx, dy, dz = d
+
+    def mv(q):
+        k = q[0]
+        if k == 'box':
+            return ('box', q[1] + dx, q[2] + dx, q[3] + dy, q[4] + dy, q[5] + dz, q[6] + dz)
+        if k == 'cyl':
+            ax = q[1]
+            if ax == 'y':
+                return ('cyl', 'y', q[2] + dx, q[3] + dz, q[4], q[5] + dy, q[6] + dy)
+            if ax == 'z':
+                return ('cyl', 'z', q[2] + dx, q[3] + dy, q[4], q[5] + dz, q[6] + dz)
+            return ('cyl', 'x', q[2] + dy, q[3] + dz, q[4], q[5] + dx, q[6] + dx)
+        raise ValueError(k)
+    return dict(part, add=[mv(q) for q in part['add']], sub=[mv(q) for q in part['sub']])
+
+
+def rule_drawers():
+    """Each drawer slides its whole travel clear of everything (0.15 mm; it rides 0.2 mm up, on its runners), with
+    the flap at rest and as a wall, and at the end of its travel it is right out of the sorter."""
+    ps = checked()
+    frame = L.get('Feeder_sorter')
+    f_lo, f_hi = part_box(frame)
+    for d in [p for p in ps if p.get('slide')]:
+        v = np.array(d['slide'], float)
+        for t in np.linspace(0, 1, 11):
+            q = shifted(d, v * t + np.array([0, 0, 0.2]))
+            for s in ps:
+                if s is d or s['kind'] == 'ref':
+                    continue
+                angs = [None] if s['group'] != 'flap' else [L.FLAP_RAMP, L.FLAP_WALL]
+                for a in angs:
+                    n, ex = overlap_pts(q, s, angB=a, infA=0.15, first=True)
+                    if n:
+                        fail('drawers', '%s, %.0f mm out, hits %s%s near %s' %
+                             (d['name'], t * np.linalg.norm(v), s['name'],
+                              '' if a is None else ' (flap at %.0f deg)' % a, fmt(ex)))
+        lo, hi = part_box(shifted(d, v))
+        k = int(np.argmax(np.abs(v)))
+        out = lo[k] >= f_hi[k] if v[k] > 0 else hi[k] <= f_lo[k]
+        if not out:
+            fail('drawers', '%s does not come right out of the sorter' % d['name'])
 
 
 def rule_grounded():
@@ -551,7 +619,8 @@ def rule_up_to_date():
 
 
 RULES = [('overlap', rule_overlap), ('spin', rule_spin), ('swing', rule_swing), ('shafts', rule_shafts),
-         ('mounts', rule_mounts), ('belts', rule_belts), ('card path', rule_card), ('grounded', rule_grounded),
+         ('mounts', rule_mounts), ('belts', rule_belts), ('card path', rule_card), ('drawers', rule_drawers),
+         ('grounded', rule_grounded),
          ('printable', rule_printable)]
 
 
