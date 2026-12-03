@@ -577,7 +577,14 @@ def rule_grounded():
             if c:
                 adj[i].add(j)
                 adj[j].add(i)
-    seeds = [i for i, p in enumerate(ps) if p['name'] in ('Base_plate', 'Feeder_sorter')]
+    # seeded by what actually stands on the table (z = 0), not by name
+    seeds = [i for i, p in enumerate(ps) if p['pose'] is None and part_box(p)[0][2] <= 1e-6]
+    # a part whose underside sits a hair above the table is meant to stand on it, and doesn't (side contact with
+    # a neighbour would otherwise count it as grounded)
+    for p in ps:
+        z0 = part_box(p)[0][2]
+        if p['pose'] is None and 1e-6 < z0 < 2.5:
+            fail('grounded', '%s hovers %.1f mm above the table' % (p['name'], z0))
     seen, todo = set(seeds), list(seeds)
     while todo:
         k = todo.pop()
@@ -608,11 +615,16 @@ def layout_hash():
 
 
 def rule_up_to_date():
-    h = layout_hash()
-    for rel in ('SCHEMATIC.svg', os.path.join('firmware', 'feeder', 'layout.h')):
+    """The committed SCHEMATIC.svg and layout.h are exactly what make_docs.py makes now (so a change to the layout
+    or to the generator itself is caught), not just stamped with this layout's hash."""
+    import make_docs  # noqa: E402  (imports this module; only its pure helpers are used)
+    svg, hdr = make_docs.make(list(ERR), list(NOTES))
+    for rel, want in (('SCHEMATIC.svg', svg), (os.path.join('firmware', 'feeder', 'layout.h'), hdr)):
         path = os.path.join(HERE, rel)
-        if not os.path.exists(path) or ('layout %s' % h) not in open(path, encoding='utf-8').read():
-            fail('up to date', '%s was not generated from this layout.py: run python jig/feeder/make_docs.py' % rel)
+        have = open(path, encoding='utf-8').read() if os.path.exists(path) else None
+        if have != want:
+            fail('up to date', '%s is not what make_docs.py makes from this layout.py: run python jig/feeder/make_docs.py'
+                 % rel)
     ino = open(os.path.join(HERE, 'firmware', 'feeder', 'feeder.ino'), encoding='utf-8').read()
     if '#include "layout.h"' not in ino:
         fail('up to date', 'feeder.ino does not include layout.h')

@@ -294,8 +294,9 @@ def _build():
                box(xa, xb, Y_PLATE0, Y_MOTOR, z - 24.5, z + 24.5)]                 # face plate
         sub = [cy(x, z, 7.0, WALL_OUT - 0.1, WALL_OUT + 3.1),                      # the shaft + collar pass through
                cy(x, z, 5.0, Y_PLATE0 - 0.1, Y_MOTOR + 0.1)]                       # the motor's boss
-        for ez in (z - 17.5, z + 17.5):
-            sub.append(cy(bxc, ez, 1.7, Y_PLATE0 - 0.1, Y_MOTOR + 0.1))
+        for ex in (x - MOTOR_OFF, x + MOTOR_OFF):     # ear holes both sides of the shaft: one bracket fits M1 and M2
+            for ez in (z - 17.5, z + 17.5):
+                sub.append(cy(ex, ez, 1.7, Y_PLATE0 - 0.1, Y_MOTOR + 0.1))
         bolts = ((x - 9, z - 15), (x + 9, z - 15), (x - 12, z + 7.5), (x + 12, z + 7.5))
         for bx, bz in bolts:
             sub.append(cy(bx, bz, 1.7, WALL_OUT - 0.1, WALL_OUT + 3.1))

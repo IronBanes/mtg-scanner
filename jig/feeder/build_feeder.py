@@ -266,22 +266,26 @@ def render_previews(folder):
              ('Cam_sorter', '06_sorter_drawers.png', lid)]
     pull = {'Drawer_good': (55, 0, 0), 'Drawer_problem': (0, -55, 0), 'Good pile': (55, 0, 0),
             'Problem pile': (0, -55, 0)}
-    for cam, fn, hidden in shots:
+    try:
+        for cam, fn, hidden in shots:
+            for o in bpy.data.objects:
+                o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap PROBLEM',))
+            moved = []
+            try:
+                if fn.startswith('06'):
+                    for n, d in pull.items():
+                        o = bpy.data.objects[n]
+                        moved.append((o, o.location.copy()))
+                        o.location = o.location + Vector(d)
+                sc.camera = bpy.data.objects[cam]
+                sc.render.filepath = os.path.join(folder, fn)
+                bpy.ops.render.render(write_still=True)
+            finally:            # a failed render must not leave the drawers pulled out
+                for o, loc in moved:
+                    o.location = loc
+    finally:
         for o in bpy.data.objects:
-            o.hide_render = any(o.name.startswith(h) for h in hidden + ('Sorter_flap PROBLEM',))
-        moved = []
-        if fn.startswith('06'):
-            for n, d in pull.items():
-                o = bpy.data.objects[n]
-                moved.append((o, o.location.copy()))
-                o.location = o.location + Vector(d)
-        sc.camera = bpy.data.objects[cam]
-        sc.render.filepath = os.path.join(folder, fn)
-        bpy.ops.render.render(write_still=True)
-        for o, loc in moved:
-            o.location = loc
-    for o in bpy.data.objects:
-        o.hide_render = False
+            o.hide_render = False
 
 
 def export_stls(folder):

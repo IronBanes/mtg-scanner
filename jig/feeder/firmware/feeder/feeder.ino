@@ -54,35 +54,46 @@ bool run(float mm, bool feed, bool (*until)() = nullptr) {
   return until ? until() : false;
 }
 
-enum Signal { READY, BUSY, GOOD, PROBLEM };
+enum Signal { READY, BUSY, GOOD, PROBLEM, UNSURE };   // UNSURE: nothing held steady before the deadline
 Signal readSignal() {
   bool g = readAvg(PIN_PATCH_GOOD) > patchThreshold, p = readAvg(PIN_PATCH_PROBLEM) > patchThreshold;
   return g && p ? READY : g ? GOOD : p ? PROBLEM : BUSY;
 }
-// A signal that holds for 150 ms. OLED screens flicker (PWM dimming): the 1 uF across each sensor's 10 k resistor
-// and the 8-read average smooth that. Gives up after 1 s and returns the last reading, so it can't hang.
-Signal steadySignal() {
+bool before(unsigned long deadline) { return (long)(deadline - millis()) > 0; }
+// A signal that has held for 150 ms, and finished holding before the deadline (a millis() time); else UNSURE.
+// OLED screens flicker (PWM dimming): the 1 uF across each sensor's 10 k resistor and the 8-read average smooth that.
+Signal steadySignal(unsigned long deadline) {
   Signal s = readSignal();
-  unsigned long t = millis(), start = t;
-  while (millis() - t < 150 && millis() - start < 1000) {
+  unsigned long t = millis();
+  while (before(deadline)) {
+    if (millis() - t >= 150) return s;
+    delay(5);
     Signal n = readSignal();
     if (n != s) { s = n; t = millis(); }
-    delay(5);
   }
-  return s;
+  return UNSURE;
 }
 bool waitFor(Signal want, unsigned long ms) {
-  unsigned long t = millis();
-  while (millis() - t < ms) { if (steadySignal() == want) return true; }
+  unsigned long deadline = millis() + ms;
+  while (before(deadline)) { if (steadySignal(deadline) == want) return true; }
   return false;
 }
 
 void beep(int n) {
   for (int i = 0; i < n; i++) { digitalWrite(PIN_BUZZER, HIGH); delay(120); digitalWrite(PIN_BUZZER, LOW); delay(120); }
 }
+// BOOT presses are caught by an interrupt and remembered, so a quick press during a card's cycle isn't missed. The
+// run checks it between cards: after the last card is in its drawer and the motors are off, before the next feed.
+volatile bool pressed = false;
+volatile unsigned long lastPress = 0;
+void IRAM_ATTR onButton() {
+  unsigned long now = millis();
+  if (now - lastPress > 250) { pressed = true; lastPress = now; }   // debounce
+}
 bool buttonPressed() {
-  if (digitalRead(PIN_BUTTON) == LOW) { delay(30); while (digitalRead(PIN_BUTTON) == LOW) delay(10); return true; }
-  return false;
+  if (!pressed) return false;
+  pressed = false;
+  return true;
 }
 
 // ---------------------------------------------------------------- the moves
@@ -134,6 +145,7 @@ void setup() {
   release(FEED_PINS); release(BELT_PINS);
   pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButton, FALLING);
   analogReadResolution(12);
   stopServo.attach(PIN_STOP_SERVO, 500, 2400); flapServo.attach(PIN_FLAP_SERVO, 500, 2400);
   stopServo.writeMicroseconds(STOP_UP_US); flapServo.write(FLAP_GOOD_DEG);
@@ -145,8 +157,9 @@ void loop() {
   calibrate();
   cards = good = problem = 0;
   beep(1);
+  buttonPressed();                  // forget the start press
   while (true) {
-    if (buttonPressed()) { Serial.println("stopped"); break; }
+    if (buttonPressed()) { Serial.println("stopped"); break; }   // a press any time during the last card
     if (!waitFor(READY, 8000)) { Serial.println("app not READY: is Feeder mode on?"); beep(3); break; }
     if (!feedOne()) {
       Serial.printf("no card reached the finger (hopper empty or jammed): %d cards, %d good, %d problem\n",
@@ -156,9 +169,9 @@ void loop() {
     }
     cards++;
     // the app goes BUSY when it sees the card, then GOOD or PROBLEM; no verdict in time counts as a problem
-    Signal s = BUSY;
-    unsigned long t = millis();
-    while (millis() - t < RESULT_TIMEOUT_MS) { s = steadySignal(); if (s == GOOD || s == PROBLEM) break; }
+    Signal s = UNSURE;
+    unsigned long deadline = millis() + RESULT_TIMEOUT_MS;
+    while (before(deadline)) { s = steadySignal(deadline); if (s == GOOD || s == PROBLEM) break; }
     bool isGood = s == GOOD;
     if (isGood) good++; else problem++;
     Serial.printf("card %d: %s\n", cards, isGood ? "GOOD" : (s == PROBLEM ? "PROBLEM" : "PROBLEM (no answer)"));

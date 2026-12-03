@@ -94,7 +94,7 @@ def sect(p, view, c):
             for sgn in (1, -1):
                 if view == 'yz':
                     q = (c - x) / R
-                    if abs(q) >= 1:
+                    if abs(q) > 1:
                         continue
                     a = math.degrees(math.acos(q)) * sgn
                     if (a - a0) % 360 > (a1 - a0) and a1 - a0 < 360:
@@ -102,7 +102,7 @@ def sect(p, view, c):
                     out.append(('circ', y, z + R * math.sin(math.radians(a)), r))
                 else:
                     q = (c - z) / R
-                    if abs(q) >= 1:
+                    if abs(q) > 1:
                         continue
                     a = math.degrees(math.asin(q))
                     a = a if sgn > 0 else 180 - a
@@ -646,19 +646,19 @@ def make(errs, notes):
            (sum((L.FEED_MM, 20, L.SETTLE_MM, L.EJECT_MM)) / L.MM_PER_S + 4, (sum((L.FEED_MM, 20, L.SETTLE_MM, L.EJECT_MM)) / L.MM_PER_S + 4) * 100 / 60)]
     sv.lines(40, y7 + 24, seq)
     y8 = y7 + 24 + len(seq) * 18 + 20
-    sv.text(30, y8, '8. Wiring (all 5 V; join every ground)', size=17, bold=True)
+    sv.text(30, y8, '8. Wiring (motors and servos on 5 V, sensors on 3.3 V; join every ground)', size=17, bold=True)
     P = L.PINS
     wires = [('ULN2003 #1 IN1..IN4 -> M1 (feed roller)', 'GPIO %d, %d, %d, %d' % P['FEED']),
              ('ULN2003 #2 IN1..IN4 -> M2 (belts)', 'GPIO %d, %d, %d, %d' % P['BELT']),
              ('SV1 stop-finger servo signal', 'GPIO %d' % P['STOP_SERVO']),
              ('SV2 flap servo signal', 'GPIO %d' % P['FLAP_SERVO']),
-             ('TCRT5000 card sensor A0', 'GPIO %d' % P['CARD_SENSOR']),
+             ('TCRT5000 card sensor A0 (module VCC on 3.3 V, so A0 stays under 3.3 V)', 'GPIO %d' % P['CARD_SENSOR']),
              ('Light sensor, GOOD patch (emitter + 10 kOhm to GND, 1 uF across the 10 k)', 'GPIO %d' % P['PATCH_GOOD']),
              ('Light sensor, PROBLEM patch (same)', 'GPIO %d' % P['PATCH_PROBLEM']),
              ('Piezo buzzer +', 'GPIO %d' % P['BUZZER']),
              ('Start / stop', 'BOOT button (GPIO %d)' % P['BUTTON']),
              ('5 V 3 A supply', 'ESP32 5V/VIN, both ULN2003 boards, both servos (not the 3.3 V pin)'),
-             ('Light-sensor collectors', '3.3 V (the ESP32\'s pins are not 5 V tolerant)')]
+             ('TCRT5000 VCC, light-sensor collectors', 'ESP32 3.3 V (its pins are not 5 V tolerant)')]
     for i, (a, b) in enumerate(wires):
         yy = y8 + 26 + i * 20
         sv.text(40, yy, a, size=13)
@@ -717,15 +717,18 @@ def make(errs, notes):
 
 def main():
     errs, notes = CK.run(include_up_to_date=False, verbose=False)
+    if errs:
+        for r, m in errs:
+            print('FAIL [%s] %s' % (r, m))
+        print('check: %d problems; SCHEMATIC.svg and layout.h left unchanged' % len(errs))
+        return 1
     svg, hdr = make(errs, notes)
     with open(os.path.join(HERE, 'SCHEMATIC.svg'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(svg)
     with open(os.path.join(HERE, 'firmware', 'feeder', 'layout.h'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(hdr)
-    print('wrote SCHEMATIC.svg and firmware/feeder/layout.h; check: %s' % ('PASS' if not errs else '%d problems' % len(errs)))
-    for r, m in errs:
-        print('FAIL [%s] %s' % (r, m))
-    return 1 if errs else 0
+    print('wrote SCHEMATIC.svg and firmware/feeder/layout.h; check: PASS')
+    return 0
 
 
 if __name__ == '__main__':

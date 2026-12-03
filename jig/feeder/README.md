@@ -148,7 +148,7 @@ orientation.
 | `stack_weight.stl` | 1 | Add coins if feeding is weak |
 | `feed_roller.stl` | 1 | Two O-ring grooves |
 | `pulley_x4.stl` | 4 | |
-| `motor_bracket_x2.stl` | 2 | Prints standing on its face plate |
+| `motor_bracket_x2.stl` | 2 | Prints standing on its face plate. Print the same file twice: it has motor-ear holes on both sides of the shaft, so it fits M1 (ears behind) and M2 (ears ahead) |
 | `stop_finger.stl` | 1 | Screws to the servo horn |
 | `phone_deck.stl` | 1 | Matte black. A 48 × 51 mm camera window under the phone's top end clears all three lenses |
 | `sensor_clip.stl` | 1 | Black, so room light doesn't reach the light sensors |
@@ -166,7 +166,7 @@ Bought (prices are typical, **not checked**: look them up before you order):
 | 28BYJ-48 5 V stepper + ULN2003 board | 2 | $8–12 for a 5-pack |
 | SG90 micro servo (with horns and screws) | 2 | $8–10 for a 5–10 pack |
 | 625ZZ bearing (5 × 16 × 5) | 6 | $6–8 for 10 |
-| 5 mm steel rod, cut to 130, 117 and 130 mm | 1 rod | $5–8 for 300 mm |
+| 5 mm steel rod, cut to 130, 117 and 130 mm (377 mm, plus a few mm per cut) | 1 × 400 mm, or 2 × 300 mm | $5–10 |
 | 5 mm shaft collar with set screw | 6 | $6–8 for 10 |
 | 5-to-5 mm flexible coupler, 19 × 25 | 2 | $6–8 for 2–4 |
 | O-ring 85 × 3 mm NBR (belts) and 26 × 3 mm (tyres) | 2 + 2 | $8 for an assortment |
@@ -206,14 +206,15 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 | 26, 25, 33, 32 | ULN2003 #2 IN1–IN4 (M2, belts) |
 | 18 | SV1 stop-finger servo signal |
 | 19 | SV2 flap servo signal |
-| 34 | TCRT5000 A0 |
+| 34 | TCRT5000 A0 (module VCC on **3.3 V**, so A0 can't go above the pin's limit) |
 | 35 | GOOD phototransistor (emitter to GND via 10 kΩ ‖ 1 µF, read at the emitter) |
 | 36 (VP) | PROBLEM phototransistor (same) |
 | 23 | Piezo + (optional) |
 | 0 (BOOT button) | Start / stop |
 
 Power the steppers and servos from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
-grounds. The phototransistor collectors go to 3.3 V (the ESP32's pins aren't 5 V tolerant). The motor cables enter
+grounds. The TCRT5000 module's VCC and the phototransistor collectors go to the ESP32's 3.3 V, never 5 V: the
+ESP32's pins aren't 5 V tolerant, and the module's A0 output can swing up to its own supply. The motor cables enter
 the frame through the notch at the bottom of the +y wall. The ESP32 and the driver boards sit on the base plate
 under the belts.
 
@@ -249,7 +250,7 @@ First-run checks:
 1. Edit `layout.py`.
 2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg` and `layout.h` only if the
    design passes. Fix anything it reports.
-3. In Blender's Python console:
+3. Open `mtg_scan_feeder.blend` (a saved file: the snapshot below needs one), then in Blender's Python console:
 
 ```python
 g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}
@@ -259,4 +260,5 @@ g["export_stls"](r"<repo>/jig/feeder/stl")
 ```
 
 `build()` first saves a numbered copy of the open .blend to `versions/` (see `versions/LOG.txt`), so every
-earlier design is kept.
+earlier design is kept. That only works on a saved file with something in it: in a new, unsaved file there is
+nothing to copy, so save before rebuilding into one.
