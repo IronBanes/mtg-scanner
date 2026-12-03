@@ -28,14 +28,16 @@ MATS = dict(black=((0.02, 0.02, 0.022), 0.85), grey=((0.35, 0.35, 0.37), 0.7), b
             rubber=((0.03, 0.03, 0.03), 0.9), belt=((0.25, 0.12, 0.04), 0.9), metal=((0.6, 0.6, 0.62), 0.3),
             pcb=((0.05, 0.3, 0.12), 0.5), motor=((0.75, 0.75, 0.78), 0.4), servo=((0.1, 0.2, 0.7), 0.5),
             phone=((0.05, 0.07, 0.12), 0.5), screen=((0.01, 0.01, 0.01), 0.1), card=((0.55, 0.15, 0.08), 0.5),
-            cardb=((0.25, 0.15, 0.08), 0.6))
+            cardb=((0.25, 0.15, 0.08), 0.6), led=((1.0, 0.92, 0.6), 0.3))
 
 # print orientation for each STL: rotation about an axis, applied before it is laid on the plate
 PRINT_ROT = {'feeder_frame.stl': ('X', 180),        # bed face down: everything under the bed grows upward
              'motor_bracket_x2.stl': ('X', -90),    # standing on its face plate
              'stop_finger.stl': ('Y', 90),          # on the blade's back face
              'pulley_x4.stl': ('X', 90), 'feed_roller.stl': ('X', 90),
-             'gate_blade.stl': ('Y', 90), 'sorter_flap.stl': ('X', 0)}
+             'gate_blade.stl': ('Y', 90), 'sorter_flap.stl': ('X', 0),
+             'light_box_x2.stl': ('X', -90),        # lying on its back wall: open side up
+             'diffuser_x2.stl': ('X', 90)}          # flat
 
 
 # ------------------------------------------------------------------------------------------ meshes

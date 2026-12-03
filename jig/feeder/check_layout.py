@@ -579,12 +579,16 @@ def rule_grounded():
                 adj[j].add(i)
     # seeded by what actually stands on the table (z = 0), not by name
     seeds = [i for i, p in enumerate(ps) if p['pose'] is None and part_box(p)[0][2] <= 1e-6]
-    # a part whose underside sits a hair above the table is meant to stand on it, and doesn't (side contact with
-    # a neighbour would otherwise count it as grounded)
+    # a part with a broad underside a hair above the table is meant to stand on it, and doesn't (side contact with a
+    # neighbour would otherwise count it as grounded). Pegs sitting in blind holes are narrow, so they don't count.
     for p in ps:
-        z0 = part_box(p)[0][2]
+        lo, hi = part_box(p)
+        z0 = lo[2]
         if p['pose'] is None and 1e-6 < z0 < 2.5:
-            fail('grounded', '%s hovers %.1f mm above the table' % (p['name'], z0))
+            P = grid(np.array([lo[0], lo[1], z0 + 0.1]), np.array([hi[0], hi[1], z0 + 0.3]), 1.0)
+            area = part_in(p, P).sum() * (hi[0] - lo[0]) * (hi[1] - lo[1]) / max(1, len(P))
+            if area > 200:
+                fail('grounded', '%s hovers %.1f mm above the table' % (p['name'], z0))
     seen, todo = set(seeds), list(seeds)
     while todo:
         k = todo.pop()

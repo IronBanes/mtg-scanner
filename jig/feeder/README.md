@@ -152,7 +152,8 @@ orientation.
 | `stop_finger.stl` | 1 | Screws to the servo horn |
 | `phone_deck.stl` | 1 | Matte black. A 48 × 51 mm camera window under the phone's top end clears all three lenses |
 | `sensor_clip.stl` | 1 | Black, so room light doesn't reach the light sensors |
-| `light_box_x2.stl` | 2 | White: the jig's LED boxes |
+| `light_box_x2.stl` | 2 | White. One each side of the station. Print it lying on its back wall, open side up, as the file is turned |
+| `diffuser_x2.stl` | 2 | White, **100 % infill**, flat. 1.2 mm thick: light passes through it evenly. Tracing paper or frosted plastic cut to 84 × 38 mm works too |
 | `feeder_sorter.stl` | 1 | Matte black. Floor, side walls and the flap servo plate. Prints floor down |
 | `drawer_good.stl` | 1 | The GOOD drawer (green in the renders) |
 | `drawer_problem.stl` | 1 | The PROBLEM drawer (red in the renders) |
@@ -177,9 +178,9 @@ Bought (prices are typical, **not checked**: look them up before you order):
 | Phototransistor (PT334-6C or TEPT5600) + 10 kΩ + 1 µF | 2 each | $5 |
 | Piezo buzzer (optional) | 1 | $1 |
 | 5 V 3 A supply, jumper wires | 1 | $10–15 |
-| LED strip parts | as in the jig's [BOM.md](../BOM.md) | |
+| LED strip: 8 mm 5 V COB, cut into two 75 mm pieces, plus 2 strip connectors and some 2-core wire | the jig's [BOM.md](../BOM.md), items 3, 4 and 4a | about $25 |
 
-About **$80–110** in all, plus the jig's LED parts and filament.
+About **$105–135** in all, plus filament.
 
 ## Assembly
 
@@ -196,7 +197,10 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 6. **Sorter.** Fit the flap: its hub goes through the +y wall hole, then the M3 pivot screw goes through the −y
    wall into the hub. Screw the round horn to the hub end, push the servo's spline into it, and screw the servo's
    tabs to its plate. Butt the sorter against the base plate, then slide in both drawers.
-7. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
+7. **Light boxes.** Stick a 75 mm LED strip along each box's back wall, level with the end-wall notches, and lead
+   its wire out through a notch. Slide a diffuser down the grooves until it sits on the ledge. Push each box's two
+   pegs into the base plate, one each side of the station, open side facing the card.
+8. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
 
 ## Wiring
 
@@ -212,7 +216,7 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 | 23 | Piezo + (optional) |
 | 0 (BOOT button) | Start / stop |
 
-Power the steppers and servos from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
+Power the steppers, the servos and both LED strips from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
 grounds. The TCRT5000 module's VCC and the phototransistor collectors go to the ESP32's 3.3 V, never 5 V: the
 ESP32's pins aren't 5 V tolerant, and the module's A0 output can swing up to its own supply. The motor cables enter
 the frame through the notch at the bottom of the +y wall. The ESP32 and the driver boards sit on the base plate
@@ -240,6 +244,9 @@ First-run checks:
 - **Double feeds** are the main risk. If two cards come through, lower the blade a little or add weight. Curled
   cards double-feed more: flatten them first.
 - **Foils** curl and shine: expect more PROBLEM cards.
+- **Lighting**: the deck's pillars stand between the light boxes and the card, so the card's corners get a little
+  less light than its middle. If scans show dark corners, put a strip of white tape on the
+  pillars' inner faces.
 - About 13 s a card (5 s feeding, about 3 s for the app to read, 5 s ejecting): a 100-card run takes about
   20–25 minutes.
 - Speed: `STEP_US` in `layout.py`. The 28BYJ-48 tops out at about 15 RPM, so for more speed use bigger wheels

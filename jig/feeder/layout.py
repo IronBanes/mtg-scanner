@@ -112,6 +112,14 @@ SFLOOR = 3.0                   # sorter floor; both drawers ride on it
 SORTER_X1 = 262.0              # far end of the sorter (open: the GOOD drawer slides out here)
 DRAWER_TRAVEL = dict(good=105.0, problem=102.0)   # how far each drawer slides to come right out
 
+# light boxes (each side of the station; numbers are for the +y box, the -y one is the same turned round)
+LB_X = 43.5                    # half-length along x: clears the motor brackets (x >= 44)
+LB_Y0, LB_Y1 = 77.0, 91.0      # open front (toward the card) .. outside of the back wall
+LB_DIF0, LB_DIF1 = 78.0, 79.2  # diffuser panel, in grooves near the front
+LB_WIN0 = BED + 17.0           # bottom of the lit window (102): its top is the lid
+LB_TOP = BED + 55.0            # top of the box (140): under the phone deck (142.8)
+LB_LED_Z, LB_LED_L = BED + 36.0, 75.0   # strip centre height (121, 35.5 mm over the card) and length
+
 PILLAR_X, PILLAR_Y = 36.0, 66.0   # pillars clear the shaft ends (|y| <= 58.5)
 DT = BED + 0.8 + LENS_H - 5.0  # top of the phone deck (the phone's back; the lens sits ~5 mm inside the case)
 ROLLER_TOP_AT_GATE = Z_ROLL + math.sqrt(WHEEL_R ** 2 - (X_GATE - X_ROLL) ** 2)
@@ -193,8 +201,10 @@ def _build():
         for sy in (1, -1):
             add.append(box(sx * PILLAR_X - 5, sx * PILLAR_X + 5, sy * PILLAR_Y - 5, sy * PILLAR_Y + 5, 4, DT - 4))
             add.append(cz(sx * PILLAR_X, sy * PILLAR_Y, 2.5, DT - 4, DT - 0.5))
-    part('Base_plate', 'printed', 'black', add, stl='base_plate.stl', label=1,
-         desc='Sits on the table. 4 pegs locate the frame; 4 pillars with pins carry the phone deck')
+    sub = [cz(px, s * (LB_Y0 + LB_Y1) / 2, 2.1, 1.0, 4.1) for px in (-30, 30) for s in (1, -1)]   # light-box pegs
+    part('Base_plate', 'printed', 'black', add, sub, stl='base_plate.stl', label=1,
+         desc='Sits on the table. 4 pegs locate the frame; 4 pillars with pins carry the phone deck; 4 holes take the '
+              'light-box pegs')
 
     # ---------- FRAME: bed, hopper floor, side walls with the 6 bearing pockets. Prints upside down (bed face down)
     add = [box(X0, X1, -WALL_OUT, WALL_OUT, Z_SLAB0, BED),
@@ -365,7 +375,7 @@ def _build():
          label='S', desc='M3 x 8 screw: sensor board to its post', buy='M3 x 8 screw')
     part('Card at station', 'ref', 'card', [box(-CARD_W / 2, CARD_W / 2, -CARD_L / 2, CARD_L / 2, Z_BELT, Z_BELT + CARD_T)])
 
-    # ---------- PHONE DECK, phone, light-patch clip, lights
+    # ---------- PHONE DECK, phone, light-patch clip, light boxes
     add = [box(-55, 55, -70, -27, DT - 4, DT), box(-55, 55, 24, 145, DT - 4, DT),
            box(-55, -24, -27, 24, DT - 4, DT), box(24, 55, -27, 24, DT - 4, DT),
            box(-45, 45, -33, -29, DT, DT + 6), box(41, 45, -29, 30, DT, DT + 4)]
@@ -382,13 +392,35 @@ def _build():
     part('Sensor_clip', 'printed', 'grey', [box(-50, 50, 108, 130, DT + 13, DT + 18), box(-55, -46, 108, 130, DT, DT + 18),
                                             box(46, 55, 108, 130, DT, DT + 18)], stl='sensor_clip.stl', label=17,
          desc='Holds the two light sensors on the screen patches; black so room light can\'t reach them')
+    # Light boxes, one each side of the station: a U channel standing on the base plate (2 pegs), a 75 mm piece of
+    # the jig's 8 mm 5 V COB LED strip stuck to the back wall, and a white diffuser that slides down grooves in the
+    # end walls. Only the window from LB_WIN0 up to the lid (17..55 mm over the card) is lit: the floor plate masks the
+    # rest, as in the jig, so low grazing light doesn't make the near edge of the card brighter than the middle.
     for s in (1, -1):
-        a, b = sorted((s * 78, s * 90))
-        part('Light_box %s' % ('+y' if s > 0 else '-y'), 'printed', 'white', [box(-42, 42, a, b, 4, BED + 54)],
-             stl='light_box_x2.stl', label=18, desc='LED strip box (as in the jig), one each side of the station')
-        a, b = sorted((s * 76.8, s * 78))
-        part('Diffuser %s' % ('+y' if s > 0 else '-y'), 'printed', 'white', [box(-40, 40, a, b, BED + 20, BED + 49)],
-             label=18, desc='White diffuser panel')
+        def ys(a, b):
+            return sorted((s * a, s * b))
+        add = [box(-LB_X, LB_X, *ys(LB_Y1 - 2, LB_Y1), 4, LB_TOP),                 # back wall (the strip is on it)
+               box(-LB_X, -LB_X + 2, *ys(LB_Y0, LB_Y1), 4, LB_TOP),               # end walls
+               box(LB_X - 2, LB_X, *ys(LB_Y0, LB_Y1), 4, LB_TOP),
+               box(-LB_X, LB_X, *ys(LB_Y0, LB_Y1), 4, 6),                          # foot
+               box(-LB_X, LB_X, *ys(LB_Y0, LB_Y1 - 2), LB_WIN0 - 2, LB_WIN0),     # floor plate: masks below the window
+               box(-LB_X, LB_X, *ys(LB_DIF1 + 0.3, LB_Y1), LB_TOP - 2, LB_TOP)]   # lid (behind the diffuser slot)
+        add += [cz(px, s * (LB_Y0 + LB_Y1) / 2, 1.9, 1.2, 4) for px in (-30, 30)]  # pegs into the base plate
+        sub = [box(-LB_X + 1.1, -LB_X + 2.1, *ys(LB_DIF0 - 0.3, LB_DIF1 + 0.3), LB_WIN0, LB_TOP + 0.1),  # diffuser
+               box(LB_X - 2.1, LB_X - 1.1, *ys(LB_DIF0 - 0.3, LB_DIF1 + 0.3), LB_WIN0, LB_TOP + 0.1),   # grooves
+               box(-LB_X - 0.1, -LB_X + 2.1, *ys(LB_Y1 - 6, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4),  # strip lead out,
+               box(LB_X - 2.1, LB_X + 0.1, *ys(LB_Y1 - 6, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4)]    # either end
+        tag = '+y' if s > 0 else '-y'
+        part('Light_box %s' % tag, 'printed', 'white', add, sub, stl='light_box_x2.stl', label=18,
+             desc='LED box: stands on the base plate (2 pegs), open toward the card. Print it lying on its back wall')
+        part('Diffuser %s' % tag, 'printed', 'white',
+             [box(-LB_X + 1.4, LB_X - 1.4, *ys(LB_DIF0, LB_DIF1), LB_WIN0, LB_TOP)], stl='diffuser_x2.stl', label=25,
+             desc='White diffuser, 1.2 mm: slides down the light box grooves and sits on its floor plate. Print it '
+                  'flat, 100 %% infill')
+        part('Light_box LED strip %s' % tag, 'bought', 'led',
+             [box(-LB_LED_L / 2, LB_LED_L / 2, *ys(LB_Y1 - 3.5, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4)], label='L',
+             desc='75 mm of 8 mm 5 V COB LED strip, stuck to the back wall, its lead out through an end-wall notch',
+             buy='LED strip: 75 mm of 8 mm 5 V COB strip (jig BOM, items 3, 4, 4a)')
 
     # ---------- SORTER: frame (floor, side walls, flap + servo) and two slide-out drawers.
     # Near drawer (under the ramp) = PROBLEM, slides out the -y side. Far drawer = GOOD, slides out the far end.
