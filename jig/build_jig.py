@@ -125,7 +125,30 @@ def setmat(o, m):
 
 
 # ------------------------------------------------------------------ build
+# ------------------------------------------------------------------ keep old versions
+def snapshot(note=""):
+    """Saves a numbered copy of the open .blend to versions/ beside it, before a rebuild changes it.
+
+    versions/<name>_v001.blend, _v002 ... (plus a line in versions/LOG.txt). Does nothing if the open file has
+    never been saved or is empty. build() calls this first, so every rebuild keeps the design it replaced.
+    """
+    import datetime, re
+    path = bpy.data.filepath
+    if not path or not bpy.data.objects:
+        return None
+    folder = os.path.join(os.path.dirname(path), 'versions')
+    os.makedirs(folder, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    nums = [int(m.group(1)) for f in os.listdir(folder) for m in [re.match(re.escape(stem) + r'_v(\d+)\.blend$', f)] if m]
+    out = os.path.join(folder, '%s_v%03d.blend' % (stem, max(nums, default=0) + 1))
+    bpy.ops.wm.save_as_mainfile(filepath=out, copy=True)  # the open file stays the working copy
+    with open(os.path.join(folder, 'LOG.txt'), 'a', encoding='utf-8') as log:
+        log.write('%s  %s  %s\n' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), os.path.basename(out), note))
+    return out
+
+
 def build():
+    snapshot("before build()")
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
