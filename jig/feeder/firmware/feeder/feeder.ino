@@ -65,13 +65,14 @@ bool before(unsigned long deadline) { return (long)(deadline - millis()) > 0; }
 Signal steadySignal(unsigned long deadline) {
   Signal s = readSignal();
   unsigned long t = millis();
-  while (before(deadline)) {
-    if (millis() - t >= 150) return s;
+  while (true) {
+    unsigned long now = millis();               // one clock reading for both tests, so nothing counts past the deadline
+    if ((long)(deadline - now) <= 0) return UNSURE;
+    if (now - t >= 150) return s;
     delay(5);
     Signal n = readSignal();
     if (n != s) { s = n; t = millis(); }
   }
-  return UNSURE;
 }
 bool waitFor(Signal want, unsigned long ms) {
   unsigned long deadline = millis() + ms;
@@ -85,10 +86,13 @@ void beep(int n) {
 // BOOT presses are caught by an interrupt and remembered, so a quick press during a card's cycle isn't missed. The
 // run checks it between cards: after the last card is in its drawer and the motors are off, before the next feed.
 volatile bool pressed = false;
-volatile unsigned long lastPress = 0;
+volatile unsigned long lastEdge = 0;
+// On every edge: a press is a fall to LOW after 50 ms with no edges. Contact bounce (on pressing and on releasing)
+// comes in edges a few ms apart, so it never counts as a second press, however long the button was held.
 void IRAM_ATTR onButton() {
   unsigned long now = millis();
-  if (now - lastPress > 250) { pressed = true; lastPress = now; }   // debounce
+  if (digitalRead(PIN_BUTTON) == LOW && now - lastEdge > 50) pressed = true;
+  lastEdge = now;
 }
 bool buttonPressed() {
   if (!pressed) return false;
@@ -145,7 +149,7 @@ void setup() {
   release(FEED_PINS); release(BELT_PINS);
   pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButton, FALLING);
+  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButton, CHANGE);
   analogReadResolution(12);
   stopServo.attach(PIN_STOP_SERVO, 500, 2400); flapServo.attach(PIN_FLAP_SERVO, 500, 2400);
   stopServo.writeMicroseconds(STOP_UP_US); flapServo.write(FLAP_GOOD_DEG);
@@ -157,10 +161,10 @@ void loop() {
   calibrate();
   cards = good = problem = 0;
   beep(1);
-  buttonPressed();                  // forget the start press
   while (true) {
     if (buttonPressed()) { Serial.println("stopped"); break; }   // a press any time during the last card
     if (!waitFor(READY, 8000)) { Serial.println("app not READY: is Feeder mode on?"); beep(3); break; }
+    if (buttonPressed()) { Serial.println("stopped"); break; }   // a press while waiting for READY
     if (!feedOne()) {
       Serial.printf("no card reached the finger (hopper empty or jammed): %d cards, %d good, %d problem\n",
                     cards, good, problem);
