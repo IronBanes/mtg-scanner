@@ -14,7 +14,7 @@ inherit the result:
                  sees it at the finger, the flap sends it into the right drawer in both positions
   8 drawers      each drawer slides right out (0.15 mm clear, the flap in either position)
   9 grounded     every part touches something that leads to the table (nothing floats)
-  10 printable   every printed part fits a 220 x 220 x 250 printer
+  10 printable   every printed part fits the printer (FEEDER_PRINTER=a1: 220 x 220 x 250; a1mini: 176 cubed)
  11 up to date   SCHEMATIC.svg and firmware layout.h were generated from this exact layout.py
 """
 import hashlib, math, os, sys
@@ -274,11 +274,21 @@ def cyl_y(p):
     raise ValueError(p['name'])
 
 
+def frame_at(x):
+    """The frame (or, split for a small printer, the frame piece) that holds the walls at x."""
+    for p in L.PARTS:
+        if p['name'].startswith('Feeder_frame'):
+            lo, hi = part_box(p)
+            if lo[0] < x < hi[0]:
+                return p
+    raise ValueError(x)
+
+
 def rule_shafts():
-    frame = L.get('Feeder_frame')
     for key, s in L.SHAFTS.items():
         sh = L.get('Shaft %s' % key)
         x, z, r, y0, y1 = cyl_y(sh)
+        frame = frame_at(x)
         t = s['title']
         if abs(r - L.SHAFT_R) > 1e-6:
             fail('shafts', '%s shaft is not 5 mm' % t)
@@ -608,9 +618,10 @@ def rule_printable():
             continue
         done.add(p['stl'])
         lo, hi = part_box(dict(p, pose=None))
-        d = sorted(hi - lo)
-        if d[2] > 250 or d[1] > 220:
-            fail('printable', '%s (%.0f x %.0f x %.0f) does not fit a 220 x 220 x 250 printer' % (p['stl'], *d))
+        d, bed = sorted(hi - lo), sorted(L.PRINT_MAX)
+        if any(a > b for a, b in zip(d, bed)):
+            fail('printable', '%s (%.0f x %.0f x %.0f) does not fit the %s (%.0f x %.0f x %.0f usable)'
+                 % (p['stl'], *d, L.PRINTER_NAME, *L.PRINT_MAX))
 
 
 def layout_hash():
@@ -623,7 +634,7 @@ def rule_up_to_date():
     or to the generator itself is caught), not just stamped with this layout's hash."""
     import make_docs  # noqa: E402  (imports this module; only its pure helpers are used)
     svg, hdr = make_docs.make(list(ERR), list(NOTES))
-    for rel, want in (('SCHEMATIC.svg', svg), (os.path.join('firmware', 'feeder', 'layout.h'), hdr)):
+    for rel, want in (('SCHEMATIC%s.svg' % L.SUFFIX, svg), (os.path.join('firmware', 'feeder', 'layout.h'), hdr)):
         path = os.path.join(HERE, rel)
         have = open(path, encoding='utf-8').read() if os.path.exists(path) else None
         if have != want:

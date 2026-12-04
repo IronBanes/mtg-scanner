@@ -182,6 +182,24 @@ Bought (prices are typical, **not checked**: look them up before you order):
 
 About **$105–135** in all, plus filament.
 
+### Printing on an A1 mini (180 mm bed)
+
+The table above is for a 256 mm bed (Bambu A1): `stl/`, `SCHEMATIC.svg`, `mtg_scan_feeder.blend`. A second
+version fits a 180 mm bed (Bambu A1 mini): `stl_a1mini/`, `SCHEMATIC_a1mini.svg`, `mtg_scan_feeder_a1mini.blend`.
+Make it with `FEEDER_PRINTER=a1mini` set for `check_layout.py`, `make_docs.py` and `build_feeder.py`; the
+checker's printable rule then holds every part to 176 mm.
+
+What changes:
+
+- **Three parts print in two pieces**, glued together (CA or epoxy). Pegs on piece A fit holes in piece B.
+  - `base_plate_a` + `base_plate_b`: split across x, with a half-lap and 2 pegs. The plate is also 174 mm wide.
+  - `feeder_frame_a` + `feeder_frame_b`: split across the bed, with 4 pegs through the side walls. Sand the seam
+    in the bed flush, since the cards slide over it.
+  - `phone_deck_a` + `phone_deck_b`: split across y, with a half-lap and 2 pegs.
+- **The sorter is 7 mm shorter** (172 mm), so the GOOD drawer is 88 mm inside. It still holds about 100 cards.
+
+Everything else is the same parts, the same firmware settings and the same bought parts.
+
 ## Assembly
 
 1. **Bearings.** Press a 625ZZ into each of the 6 wall pockets from outside, until it sits on the shoulder.
