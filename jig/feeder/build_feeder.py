@@ -32,6 +32,7 @@ MATS = dict(black=((0.02, 0.02, 0.022), 0.85), grey=((0.35, 0.35, 0.37), 0.7), b
 
 # print orientation for each STL: rotation about an axis, applied before it is laid on the plate
 PRINT_ROT = {'feeder_frame.stl': ('X', 180),        # bed face down: everything under the bed grows upward
+             'feeder_frame_a.stl': ('X', 180), 'feeder_frame_b.stl': ('X', 180),   # A1 mini pieces, the same way
              'motor_bracket_x2.stl': ('X', -90),    # standing on its face plate
              'stop_finger.stl': ('Y', 90),          # on the blade's back face
              'pulley_x4.stl': ('X', 90), 'feed_roller.stl': ('X', 90),

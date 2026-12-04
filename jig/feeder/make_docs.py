@@ -322,7 +322,7 @@ def draw_top(sv, pan, hide=()):
             continue
         lo, hi = CK.part_box(p)
         n = p['name']
-        if n == 'Feeder_frame':
+        if n.startswith('Feeder_frame'):
             c = L.Z_PUL
         elif n == 'Feeder_sorter':
             c = 30.0
@@ -330,7 +330,7 @@ def draw_top(sv, pan, hide=()):
             c = L.Z_PUL + L.PITCH_R
         elif n.startswith(('Shaft', 'Bearing', 'Collar', 'Coupler', 'Pulley', 'Feed_roller', 'Tyre', 'Motor')):
             c = L.Z_ROLL if ('feed' in n or 'M1' in n or n.startswith(('Feed_roller', 'Tyre'))) else L.Z_PUL
-        elif n == 'Base_plate':
+        elif n.startswith('Base_plate'):
             c = 2.0
         else:
             c = (lo[2] + hi[2]) / 2
@@ -342,7 +342,7 @@ def draw_top(sv, pan, hide=()):
             pan.svg.out.append('<g fill="none" stroke="%s" stroke-dasharray="4 3" stroke-width="1.2">%s</g>' %
                                (COL[p['mat']][1], pan.shape(('rect', lo[0], hi[0], lo[1], hi[1]))))
             continue
-        pan.part(p, 'xy', c, fill='#eceef1' if p['name'] == 'Base_plate' else None)
+        pan.part(p, 'xy', c, fill='#eceef1' if p['name'].startswith('Base_plate') else None)
     # card at the station and the hopper, as outlines
     for n in ('Card at station', 'Hopper'):
         p = L.get(n)
@@ -358,7 +358,8 @@ def draw_section(sv, pan, x):
             continue
         items.append(p)
     # big static parts first, then everything else (sections don't overlap, the order only matters at touches)
-    items.sort(key=lambda p: (p['name'] not in ('Base_plate', 'Feeder_frame', 'Feeder_sorter'), p['kind'] == 'bought'))
+    items.sort(key=lambda p: (not p['name'].startswith(('Base_plate', 'Feeder_frame', 'Feeder_sorter')),
+                              p['kind'] == 'bought'))
     for p in items:
         pan.part(p, 'yz', x)
 
@@ -445,13 +446,19 @@ def header_text(h):
         ''])
 
 
+def pieces(name):
+    """A part, or both pieces of it when it is split for a small printer."""
+    return [p for p in L.PARTS if p['name'] in (name, name + ' B')]
+
+
 def make(errs, notes):
     h = CK.layout_hash()
     W, H = 1400, 3330
     sv = SVG(W, H)
     sv.text(W / 2, 40, 'MTG Scanner auto-feeder: schematic', size=28, anchor='middle', bold=True)
-    sv.text(W / 2, 66, 'Generated from layout.py (layout %s) by make_docs.py. Every shape is a true cut through the '
-                       'same parts the 3D model and the STLs are built from. Sizes in mm.' % h,
+    sv.text(W / 2, 66, 'Printer: %s. Generated from layout.py (layout %s) by make_docs.py. Every shape is a true cut '
+                       'through the same parts the 3D model and the STLs are built from. Sizes in mm.'
+            % (L.PRINTER_NAME, h),
             size=13, anchor='middle', colour='#555')
     ok = not errs
     sv.text(W / 2, 88, ('Mechanical check: PASS, 0 problems' if ok else 'Mechanical check: %d PROBLEMS' % len(errs)) +
@@ -581,7 +588,8 @@ def make(errs, notes):
     for n, c in (('Pulley tail +y', L.Y_BELT), ('Belt +y', L.Y_BELT), ('Feeder_frame', 0.0), ('Card at station', 0.0),
                  ('Servo stop', 0.0), ('Card sensor TCRT5000', L.Y_SENS), ('Screw sensor', -10.0), ('Shaft tail', 0.0),
                  ('Horn stop', 12.0), ('Stop_finger', 15.0), ('Stop_finger', 0.0)):
-        pan.part(L.get(n), 'xz', c)
+        for q in pieces(n):
+            pan.part(q, 'xz', c)
     pan.part(L.get('Stop_finger'), 'xz', 15.0, angle=L.FINGER_DOWN, style='ghost')
     pan.part(L.get('Stop_finger'), 'xz', 0.0, angle=L.FINGER_DOWN, style='ghost')
     pan.callout(14, (L.X_STOP + 1.5, L.BED + 3), (L.X_STOP + 8, 93))
@@ -599,7 +607,8 @@ def make(errs, notes):
             size=13, colour='#555')
     for n in ('Base_plate', 'Feeder_frame', 'Feeder_sorter', 'Drawer_problem', 'Drawer_good', 'Good pile', 'Problem pile',
               'Belt +y'):
-        pan.part(L.get(n), 'xz', L.Y_BELT if n.startswith('Belt') else 0.0)
+        for q in pieces(n):
+            pan.part(q, 'xz', L.Y_BELT if n.startswith('Belt') else 0.0)
     pan.part(L.get('Pulley head +y'), 'xz', L.Y_BELT)
     pan.part(L.get('Servo flap'), 'xz', 70.0, style='behind')
     pan.part(L.get('Sorter_flap'), 'xz', 0.0)
@@ -720,14 +729,14 @@ def main():
     if errs:
         for r, m in errs:
             print('FAIL [%s] %s' % (r, m))
-        print('check: %d problems; SCHEMATIC.svg and layout.h left unchanged' % len(errs))
+        print('check: %d problems; SCHEMATIC%s.svg and layout.h left unchanged' % (len(errs), L.SUFFIX))
         return 1
     svg, hdr = make(errs, notes)
-    with open(os.path.join(HERE, 'SCHEMATIC.svg'), 'w', encoding='utf-8', newline='\n') as f:
+    with open(os.path.join(HERE, 'SCHEMATIC%s.svg' % L.SUFFIX), 'w', encoding='utf-8', newline='\n') as f:
         f.write(svg)
     with open(os.path.join(HERE, 'firmware', 'feeder', 'layout.h'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(hdr)
-    print('wrote SCHEMATIC.svg and firmware/feeder/layout.h; check: PASS')
+    print('wrote SCHEMATIC%s.svg and firmware/feeder/layout.h (%s); check: PASS' % (L.SUFFIX, L.PRINTER_NAME))
     return 0
 
 

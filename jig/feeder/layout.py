@@ -12,6 +12,18 @@ World frame (mm): z = 0 is the table, z up. Cards travel along +x. y is across t
 The scan station centre is x = y = 0. A card lies with its 63 mm side along x and its 88 mm side along y.
 """
 import math
+import os
+
+# Printer variant. 'a1' (default): Bambu A1, 256 mm bed: every part in one piece. 'a1mini': Bambu A1 mini, 180 mm bed:
+# the base plate, frame and phone deck print in two pieces each (pegged and glued) and the sorter is 7 mm shorter.
+# Pick it with the environment variable FEEDER_PRINTER=a1mini (make_docs.py, check_layout.py, build_feeder.py).
+PRINTER = os.environ.get('FEEDER_PRINTER', 'a1')
+if PRINTER not in ('a1', 'a1mini'):
+    raise ValueError('FEEDER_PRINTER must be a1 or a1mini, not %r' % PRINTER)
+MINI = PRINTER == 'a1mini'
+PRINTER_NAME = 'Bambu A1 mini (180 mm bed)' if MINI else 'Bambu A1 (256 mm bed)'
+PRINT_MAX = (176.0, 176.0, 176.0) if MINI else (220.0, 220.0, 250.0)   # usable size, with a margin for the brim
+SUFFIX = '_a1mini' if MINI else ''    # SCHEMATIC<suffix>.svg, stl<suffix>/
 
 # ---------------------------------------------------------------------------------------------- primitives
 # Pure data. Every shape is solid; a part is (its 'add' shapes) minus (its 'sub' shapes).
@@ -109,8 +121,11 @@ FLAP_L = math.ceil((HINGE_X + FLAP_HUB_R * math.sin(_t) - (X1 + 2.5)) / math.cos
 HINGE_Z = round((BED - 1.5) - (FLAP_L * math.sin(_t) + FLAP_HUB_R * math.cos(_t)), 2)
 SW0, SW1 = 49.0, 51.5          # sorter side walls, |y|: 0.5 mm outside the drawers
 SFLOOR = 3.0                   # sorter floor; both drawers ride on it
-SORTER_X1 = 262.0              # far end of the sorter (open: the GOOD drawer slides out here)
-DRAWER_TRAVEL = dict(good=105.0, problem=102.0)   # how far each drawer slides to come right out
+SORTER_X1 = 255.0 if MINI else 262.0   # far end of the sorter (open: the GOOD drawer slides out here)
+DRAWER_TRAVEL = dict(good=SORTER_X1 - HINGE_X + 2, problem=102.0)   # how far each drawer slides to come right out
+BASE_Y = 87.0 if MINI else 95.0  # base plate half-width
+# where the A1 mini pieces split, and how they join
+SPLIT_BASE_X, SPLIT_FRAME_X, SPLIT_DECK_Y = -20.0, 10.0, 40.0
 
 # light boxes (each side of the station; numbers are for the +y box, the -y one is the same turned round)
 LB_X = 43.5                    # half-length along x: clears the motor brackets (x >= 44)
@@ -193,7 +208,7 @@ def _build():
     motors = (('feed', X_ROLL, Z_ROLL, -1, 'M1'), ('head', X_HEAD, Z_PUL, 1, 'M2'))
 
     # ---------- BASE PLATE: on the table; pegs locate the frame; pillars hold the phone deck
-    add = [box(-130, 83, -95, 95, 0, 4)]
+    add = [box(-130, 83, -BASE_Y, BASE_Y, 0, 4)]
     for x in (-110, 40):
         for s in (1, -1):
             add.append(cz(x, s * 49.5, 1.9, 4, 9))
@@ -496,7 +511,72 @@ def _build():
     part('ULN2003 M2', 'bought', 'pcb', [box(-40, -5, -42, -10, 4, 19)], label=22, desc='Driver board for M2')
 
 
+_AX = dict(x=(1, 2), y=(3, 4), z=(5, 6))
+
+
+def _centre(q, axis):
+    """Centre of a cylinder primitive along an axis."""
+    k, ax, a, b = q[0], q[1], q[2], q[3]
+    if ax == 'y':
+        return dict(x=a, z=b, y=(q[5] + q[6]) / 2)[axis]
+    if ax == 'z':
+        return dict(x=a, y=b, z=(q[5] + q[6]) / 2)[axis]
+    return dict(y=a, z=b, x=(q[5] + q[6]) / 2)[axis]
+
+
+def _split(name, axis, cut, stls, lap=None, pins=(), holes=()):
+    """Split a part in two across axis = cut (A below, B above), for a small printer. lap = (z0, zm, z1, ov): the box
+    spanning the cut with z0..z1 becomes a half-lap joint ov either side of the cut (A keeps z0..zm, B zm..z1).
+    pins: added to A; holes: cut from B (pins sit in them). Both halves keep every hole of the original."""
+    p = get(name)
+    i0, i1 = _AX[axis]
+    A, B = [], []
+    for q in p['add']:
+        if q[0] == 'box':
+            spans = q[i0] < cut < q[i1]
+            if lap and spans and (q[5], q[6]) == (lap[0], lap[2]):
+                z0, zm, z1, ov = lap
+                for lst, lo, hi, za, zb in ((A, q[i0], cut - ov, z0, z1), (A, cut - ov, cut + ov, z0, zm),
+                                            (B, cut - ov, cut + ov, zm, z1), (B, cut + ov, q[i1], z0, z1)):
+                    r = list(q)
+                    r[i0], r[i1], r[5], r[6] = lo, hi, za, zb
+                    lst.append(tuple(r))
+                continue
+            if q[i0] < cut:
+                r = list(q)
+                r[i1] = min(q[i1], cut)
+                A.append(tuple(r))
+            if q[i1] > cut:
+                r = list(q)
+                r[i0] = max(q[i0], cut)
+                B.append(tuple(r))
+        else:
+            (A if _centre(q, axis) < cut else B).append(q)
+    a = dict(p, add=A + list(pins), sub=list(p['sub']), stl=stls[0],
+             desc=p['desc'] + '. A1 mini: piece A of 2 (split at %s = %.0f)' % (axis, cut))
+    b = dict(p, name=name + ' B', add=B, sub=list(p['sub']) + list(holes), stl=stls[1],
+             desc=p['desc'] + '. A1 mini: piece B of 2, pegged and glued to piece A')
+    k = PARTS.index(p)
+    PARTS[k:k + 1] = [a, b]
+
+
+def _split_for_mini():
+    x = SPLIT_BASE_X
+    _split('Base_plate', 'x', x, ('base_plate_a.stl', 'base_plate_b.stl'), lap=(0, 2, 4, 7.5),
+           pins=[cz(x, y, 1.9, 2, 4) for y in (-40, 40)], holes=[cz(x, y, 2.1, 1.95, 4.1) for y in (-40, 40)])
+    x = SPLIT_FRAME_X
+    _split('Feeder_frame', 'x', x, ('feeder_frame_a.stl', 'feeder_frame_b.stl'),
+           pins=[cx(y, z, 1.9, x, x + 6) for y in (-49.5, 49.5) for z in (20, 65)],
+           holes=[cx(y, z, 2.1, x - 0.1, x + 6.4) for y in (-49.5, 49.5) for z in (20, 65)])
+    y = SPLIT_DECK_Y
+    _split('Phone_deck', 'y', y, ('phone_deck_a.stl', 'phone_deck_b.stl'), lap=(DT - 4, DT - 2, DT, 10),
+           pins=[cz(x, y, 1.9, DT - 2, DT) for x in (-25, 25)],
+           holes=[cz(x, y, 2.1, DT - 2.05, DT + 0.1) for x in (-25, 25)])
+
+
 _build()
+if MINI:
+    _split_for_mini()
 
 
 def summary():
