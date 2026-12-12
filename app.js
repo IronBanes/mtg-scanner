@@ -1889,10 +1889,11 @@ function sortCards(list, sort, C) {
 // the sort picked for the collection and for decks: a per-device convenience, kept apart from the saved
 // data (not in backups, never touches the collection or decks)
 const SORT_KEY = 'mtgscan.sort';
+const sortPicked = {}; // this session's picks, so a sort still applies when storage can't be written
 function sortPrefs() {
   let p;
   try { p = JSON.parse(localStorage.getItem(SORT_KEY) || '{}'); } catch { p = null; }
-  return p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+  return { ...(p && typeof p === 'object' && !Array.isArray(p) ? p : {}), ...sortPicked };
 }
 /** The remembered sort for 'coll' or 'deck', when it is one of `allowed`; else `fallback`. */
 function sortPref(view, allowed, fallback) {
@@ -1900,6 +1901,7 @@ function sortPref(view, allowed, fallback) {
   return allowed.includes(v) ? v : fallback;
 }
 function setSortPref(view, value) {
+  sortPicked[view] = value; // first, so a failed write below doesn't undo the choice
   try { localStorage.setItem(SORT_KEY, JSON.stringify({ ...sortPrefs(), [view]: value })); } catch {}
 }
 /** Does one collection entry pass every set filter? The color chips are any-of (C = colorless,

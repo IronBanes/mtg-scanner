@@ -4044,12 +4044,27 @@ test('the collection sort is remembered on this device, apart from the saved dat
   assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'type');
   a.flush();
   assert.equal(a.stored.get(storageKey), undefined, 'picking a sort saves nothing to the collection data');
-  a.stored.set('mtgscan.sort', JSON.stringify({ coll: 'nonsense' }));
-  assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'recent', 'an unknown sort falls back');
-  a.stored.set('mtgscan.sort', 'not json');
-  assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'recent', 'unreadable prefs fall back');
-  a.call('setSortPref', 'deck', 'cmc');
-  assert.deepEqual(JSON.parse(a.stored.get('mtgscan.sort')), { deck: 'cmc' }, 'unreadable prefs are replaced, not merged');
+  const b = sortApp().a; // a fresh page: nothing picked this session
+  b.stored.set('mtgscan.sort', JSON.stringify({ coll: 'nonsense' }));
+  assert.equal(b.call('sortPref', 'coll', b.eval('COLL_SORTS'), 'recent'), 'recent', 'an unknown sort falls back');
+  b.stored.set('mtgscan.sort', 'not json');
+  assert.equal(b.call('sortPref', 'coll', b.eval('COLL_SORTS'), 'recent'), 'recent', 'unreadable prefs fall back');
+  b.call('setSortPref', 'deck', 'cmc');
+  assert.deepEqual(JSON.parse(b.stored.get('mtgscan.sort')), { deck: 'cmc' }, 'unreadable prefs are replaced, not merged');
+});
+
+test('review (CodeRabbit): the deck sort still applies when it cannot be stored', () => {
+  const { a, add } = sortApp();
+  const d = a.call('createDeck', 'Burn');
+  add(d.id, 'ogre', 'Ogre', 'Creature — Ogre');
+  add(d.id, 'bolt', 'Bolt', 'Instant');
+  a.eval('localStorage.setItem = () => { throw new Error("storage full"); }');
+  a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
+  a.call('renderDeckDetail');
+  a.element('#deckSort').onchange({ target: { value: 'oldest' } });
+  const html = a.element('#deckDetail').innerHTML;
+  assert.match(html, /<option value="oldest" selected>/, 'the choice stays picked');
+  assert.deepEqual(ids(html), ['ogre', 'bolt'], 'and the cards follow it');
 });
 
 test('deck cards sort within each board by the chosen sort, remembered for every deck', () => {
