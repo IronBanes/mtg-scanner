@@ -91,7 +91,9 @@ const defaultState = () => ({
   // {cardId, foil, qty, added, cond, lang, trade?} — one entry per copy kind: printing + finish + condition
   // (NM/LP/MP/HP/DMG) + language (en, ja, …); trade: copies of this entry for trade (0..qty, key absent when 0)
   collection: [],
-  decks: [],          // {id, name, format, created, cards:[{cardId, foil, qty, board}]}
+  // {id, name, format, created, cards:[{cardId, foil, qty, board, added?}]} — added (release 25): when the card
+  // went into the deck; absent on cards added before then (they sort last by time). Additive, so no SCHEMA bump
+  decks: [],
   // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?, cond?, lang?} — optional flags, absent = false;
   // cond/lang: the collection copy the scan added (when it went to the collection)
   recent: [],
@@ -1235,7 +1237,7 @@ function addTo(dest, cardId, foil, qty = 1, board = 'main', copy = null) {
   } else {
     const d = state.decks.find((x) => x.id === dest); if (!d) return;
     const e = d.cards.find((x) => x.cardId === cardId && !!x.foil === !!foil && x.board === board);
-    if (e) e.qty += qty; else d.cards.push({ cardId, foil: !!foil, qty, board });
+    if (e) e.qty += qty; else d.cards.push({ cardId, foil: !!foil, qty, board, added: Date.now() });
   }
   save();
 }
@@ -1847,6 +1849,59 @@ const colorRank = (card) => {
   const i = COLOR_ORDER.indexOf(colors[0]);
   return i === -1 ? COLOR_ORDER.length : i;
 };
+// ---------------------------------------------------------------- list sorting (release 25)
+/** Card type sort: a card is the first of TYPE_PICK its front face has (an artifact creature is a
+    creature, an artifact land a land), ranked in TYPE_RANK order; anything else last. */
+const TYPE_PICK = ['Creature', 'Land', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'];
+const TYPE_RANK = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land'];
+const typeRank = (card) => {
+  const front = String(card?.type || '').split(' // ')[0];
+  const t = TYPE_PICK.find((x) => front.includes(x));
+  return t ? TYPE_RANK.indexOf(t) : TYPE_RANK.length;
+};
+const SORT_LABELS = { recent: 'Newest', oldest: 'Oldest', name: 'Name', type: 'Card type', price: 'Price', change: 'Price change',
+  cmc: 'Mana value', color: 'Color', rarity: 'Rarity', set: 'Set', qty: 'Quantity' };
+const COLL_SORTS = ['recent', 'oldest', 'name', 'type', 'price', 'change', 'set', 'rarity', 'color', 'cmc', 'qty'];
+const DECK_SORTS = ['name', 'type', 'recent', 'oldest', 'price', 'cmc', 'color', 'rarity', 'set'];
+/** A sorted copy of collection or deck entries, for showing — the saved list and its order are never
+    touched. C(e) is the entry's cached card. Newest / Oldest go by when the entry was added; entries
+    saved without that time sort after the timed ones either way, in their saved order. */
+function sortCards(list, sort, C) {
+  const name = (a, b) => String(C(a).name).localeCompare(String(C(b).name));
+  const time = (e) => Number(e.added) || 0;
+  const untimed = (a, b) => (time(a) ? 0 : 1) - (time(b) ? 0 : 1);
+  const cents = (e) => Math.round(Math.abs(priceChange(C(e), e.foil) * e.qty) * 100); // whole cents, so equal totals tie
+  const by = {
+    recent: (a, b) => untimed(a, b) || time(b) - time(a),
+    oldest: (a, b) => untimed(a, b) || time(a) - time(b),
+    name,
+    type: (a, b) => typeRank(C(a)) - typeRank(C(b)) || name(a, b),
+    price: (a, b) => unitPrice(C(b), b.foil) * b.qty - unitPrice(C(a), a.foil) * a.qty,
+    change: (a, b) => cents(b) - cents(a) || name(a, b),
+    set: (a, b) => String(C(a).set_name).localeCompare(String(C(b).set_name)) || String(C(a).cn).localeCompare(String(C(b).cn), undefined, { numeric: true }),
+    rarity: (a, b) => rarityRank(C(a).rarity) - rarityRank(C(b).rarity) || name(a, b),
+    color: (a, b) => colorRank(C(a)) - colorRank(C(b)) || name(a, b),
+    cmc: (a, b) => (C(a).cmc || 0) - (C(b).cmc || 0) || name(a, b),
+    qty: (a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0) || name(a, b),
+  };
+  return [...list].sort(by[sort] || by.recent);
+}
+// the sort picked for the collection and for decks: a per-device convenience, kept apart from the saved
+// data (not in backups, never touches the collection or decks)
+const SORT_KEY = 'mtgscan.sort';
+function sortPrefs() {
+  let p;
+  try { p = JSON.parse(localStorage.getItem(SORT_KEY) || '{}'); } catch { p = null; }
+  return p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+}
+/** The remembered sort for 'coll' or 'deck', when it is one of `allowed`; else `fallback`. */
+function sortPref(view, allowed, fallback) {
+  const v = sortPrefs()[view];
+  return allowed.includes(v) ? v : fallback;
+}
+function setSortPref(view, value) {
+  try { localStorage.setItem(SORT_KEY, JSON.stringify({ ...sortPrefs(), [view]: value })); } catch {}
+}
 /** Does one collection entry pass every set filter? The color chips are any-of (C = colorless,
     M = two or more colors); type checks the front face's type line; "other" rarity is everything
     past the four; finish, set and the price range look at the entry itself (a foil entry prices
@@ -1952,19 +2007,7 @@ function renderCollection() {
   const inView = state.collection.filter((e) => C(e) && (!tradeOnly || e.trade > 0)); // before the text box and filters
   // name, type, set name or set code: each on its own, so a query can't match across two of them
   const text = (e) => !f || [C(e).name, C(e).type, C(e).set_name, C(e).set].some((v) => searchNorm(v).includes(f));
-  let list = inView.filter((e) => text(e) && matchesCollFilters(e, C(e)));
-  if (sort === 'name') list.sort((a, b) => C(a).name.localeCompare(C(b).name));
-  else if (sort === 'price') list.sort((a, b) => unitPrice(C(b), b.foil) * b.qty - unitPrice(C(a), a.foil) * a.qty);
-  else if (sort === 'change') {
-    const cents = (e) => Math.round(Math.abs(priceChange(C(e), e.foil) * e.qty) * 100); // whole cents, so equal totals tie
-    list.sort((a, b) => cents(b) - cents(a) || C(a).name.localeCompare(C(b).name));
-  }
-  else if (sort === 'set') list.sort((a, b) => C(a).set_name.localeCompare(C(b).set_name) || C(a).cn.localeCompare(C(b).cn, undefined, { numeric: true }));
-  else if (sort === 'rarity') list.sort((a, b) => rarityRank(C(a).rarity) - rarityRank(C(b).rarity) || C(a).name.localeCompare(C(b).name));
-  else if (sort === 'color') list.sort((a, b) => colorRank(C(a)) - colorRank(C(b)) || C(a).name.localeCompare(C(b).name));
-  else if (sort === 'cmc') list.sort((a, b) => (C(a).cmc || 0) - (C(b).cmc || 0) || C(a).name.localeCompare(C(b).name));
-  else if (sort === 'qty') list.sort((a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0) || C(a).name.localeCompare(C(b).name));
-  else list.sort((a, b) => (b.added || 0) - (a.added || 0));
+  const list = sortCards(inView.filter((e) => text(e) && matchesCollFilters(e, C(e))), sort, C);
   const ctx = sharedContext(); // once per render, not per row
   // the value of the shown copies: in trade view, the copies for trade (as the stats above count them)
   const shown = list.reduce((s, e) => s + unitPrice(C(e), e.foil) * (tradeOnly ? e.trade || 0 : e.qty), 0);
@@ -2338,8 +2381,15 @@ function renderDeckDetail() {
   if (tab === 'stats') html += statsHtml(d);
   else if (tab === 'hand') html += handHtml(d);
   const ctx = tab !== 'stats' && tab !== 'hand' ? sharedContext() : null; // once per render, for the card rows
+  const deckSort = sortPref('deck', DECK_SORTS, 'name'); // one choice for every deck, on this device
+  const sorting = ctx && d.cards.length;
+  if (sorting) {
+    html += `<div class="row gap deck-sort"><label for="deckSort" class="muted">Sort</label><select id="deckSort">${DECK_SORTS
+      .map((k) => `<option value="${k}"${k === deckSort ? ' selected' : ''}>${SORT_LABELS[k]}</option>`).join('')}</select></div>`;
+  }
   if (ctx) BOARDS.forEach(([b, label]) => {
-    const rows = d.cards.filter((e) => e.board === b && state.cards[e.cardId]).sort((a, z) => state.cards[a.cardId].name.localeCompare(state.cards[z.cardId].name));
+    // sorted within each board; a copy, so the deck's saved order stays as it is
+    const rows = sortCards(d.cards.filter((e) => e.board === b && state.cards[e.cardId]), deckSort, (e) => state.cards[e.cardId]);
     if (!rows.length) return;
     const n = rows.reduce((s, e) => s + e.qty, 0), v = rows.reduce((s, e) => s + e.qty * unitPrice(state.cards[e.cardId], e.foil), 0);
     html += `<div class="section-title"><span>${label} (${n})</span><span>${money(v)}</span></div><ul class="cards">`;
@@ -2361,6 +2411,7 @@ function renderDeckDetail() {
   if (!d.cards.length && tab === 'cards') html += `<p class="empty">Empty deck. Add cards from Search, scan them in, or import a list.</p>`;
   $('#deckDetail').innerHTML = html;
   if (insights) wireDeckTabs(d);
+  if (sorting) $('#deckSort').onchange = (e) => { setSortPref('deck', e.target.value); renderDeckDetail(); };
   $('#deckBack').onclick = () => { openDeckId = null; if (insights) deckTabFor = null; renderDecks(); };
   $('#deckAdd').onclick = () => { setView('search'); state.settings.searchDest = d.id; $('#searchInput').focus(); toast(`Tap a card, then Add → ${d.name}`); };
   $('#deckScan').onclick = () => { state.settings.dest = d.id; save(); renderDestSelect(); setView('scan'); };
@@ -3009,6 +3060,7 @@ function offerUpdate(worker) {
 // ---------------------------------------------------------------- wire up
 function init() {
   load();
+  $('#collSort').value = sortPref('coll', COLL_SORTS, 'recent'); // before the first render
   renderAll();
   warnIfBlocked();
   renderBackupBanner(); // startup: show the reminder if a backup is due right after load
@@ -3061,7 +3113,7 @@ function init() {
   $('#moreBtn').onclick = () => searchNext && runSearch('', true);
 
   $('#collFilter').oninput = renderCollection;
-  $('#collSort').onchange = renderCollection;
+  $('#collSort').onchange = () => { setSortPref('coll', $('#collSort').value); renderCollection(); };
   $('#collFiltersBtn').onclick = () => { // the panel fills only when opened, so typing in it keeps focus
     const open = $('#collFilters').classList.contains('hidden');
     $('#collFilters').classList.toggle('hidden', !open);

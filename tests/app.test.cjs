@@ -3,6 +3,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { app, card, json, ok, failure, saved, storageKey } = require('./harness.cjs');
+/** Deck entries without their added time (release 25), which every new deck card carries. */
+const untimed = (cards) => json(cards).map(({ added, ...e }) => { assert.equal(typeof added, 'number', 'new deck cards record when they were added'); return e; });
 
 test('loads legacy data with default settings and persists only cards in use', () => {
   const cards = Object.fromEntries(['owned', 'scanned', 'decked', 'unused'].map((id) => [
@@ -399,7 +401,7 @@ test('import matches results around missing entries and reports unresolved names
   } });
   const d = a.call('createDeck', 'Import');
   await a.call('importList', '2 Sol Ring (C21) 263\n9 Nonsense\nSideboard\n3 Opt\n1 Negat (foil)', d.id, (m) => reports.push(m));
-  assert.deepEqual(json(d.cards), [
+  assert.deepEqual(untimed(d.cards), [
     { cardId: 'sol-ring', qty: 2, foil: false, board: 'main' },
     { cardId: 'opt', qty: 3, foil: false, board: 'side' },
     { cardId: 'negate', qty: 1, foil: true, board: 'side' },
@@ -572,7 +574,7 @@ test('importList sends the exact printing for rows that carry one and falls back
   assert.deepEqual(a.requests[0].body.identifiers[0], { id: '11111111-1111-1111-1111-111111111111' });
   assert.deepEqual(a.requests[0].body.identifiers[1], { set: 'c21', collector_number: '263' });
   // the retried row is added after the chunk's direct matches (its fuzzy lookup runs after the batch)
-  assert.deepEqual(json(d.cards), [
+  assert.deepEqual(untimed(d.cards), [
     { cardId: 'mox', qty: 1, foil: false, board: 'commander' },
     { cardId: 'other', qty: 1, foil: false, board: 'main' },
     { cardId: 'sol-ring', qty: 2, foil: false, board: 'commander' },
@@ -600,7 +602,7 @@ test('importList lands trade counts in the collection (clamped to qty) and ignor
   const d = deckApp.call('createDeck', 'Deck');
   await deckApp.call('importList', mox, d.id, () => {});
   assert.deepEqual(json(deckApp.state().collection), [], 'decks ignore trade counts');
-  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: false, qty: 4, board: 'main' }]);
+  assert.deepEqual(untimed(d.cards), [{ cardId: 'sol-ring', foil: false, qty: 4, board: 'main' }]);
   const clamped = app({ route });
   await clamped.call('importList', 'Count,Tradelist Count,Name,Edition\r\n1,9,Sol Ring,c21\r\n', 'collection', () => {});
   assert.equal(clamped.state().collection[0].qty, 1);
@@ -2295,7 +2297,7 @@ test('changeScan swaps a deck scan to another printing without changing quantiti
   a.call('addScanned', a.state().cards['sol-ring']);
   assert.equal(d.cards[0].qty, 2, 'two scanned copies of one printing');
   assert.equal(a.call('changeScan', a.state().recent[0], { cardId: 'sol-cmm' }), 'moved');
-  assert.deepEqual(json(d.cards).sort((x, y) => x.cardId.localeCompare(y.cardId)), [
+  assert.deepEqual(untimed(d.cards).sort((x, y) => x.cardId.localeCompare(y.cardId)), [
     { cardId: 'sol-cmm', foil: false, qty: 1, board: 'main' },
     { cardId: 'sol-ring', foil: false, qty: 1, board: 'main' },
   ], 'old copy out, new copy in');
@@ -2313,7 +2315,7 @@ test('changeScan toggles the finish, and with alsoColl the collection copy follo
   a.call('addScanned', a.state().cards['sol-ring']);
   assert.deepEqual([d.cards.length, a.state().collection.length], [1, 1]);
   assert.equal(a.call('changeScan', a.state().recent[0], { foil: true }), 'moved');
-  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
+  assert.deepEqual(untimed(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
   assert.deepEqual(json(a.state().collection).map(({ cardId, foil, qty }) => ({ cardId, foil, qty })),
     [{ cardId: 'sol-ring', foil: true, qty: 1 }], 'the collection copy is the foil one now');
   assert.equal(a.state().recent[0].foil, true);
@@ -2520,7 +2522,7 @@ test('review: the Foil button flips the finish everywhere and comes back to the 
   a.call('openScanReview');
   btn.onclick();
   assert.equal(a.state().recent[0].foil, true);
-  assert.deepEqual(json(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
+  assert.deepEqual(untimed(d.cards), [{ cardId: 'sol-ring', foil: true, qty: 1, board: 'main' }]);
   assert.match(a.element('#toast').innerHTML, /Now foil in Burn/);
   assert.match(a.element('#modalBody').innerHTML, /<h2>Review scans<\/h2>/, 'back on the list');
   assert.match(a.element('#modalBody').innerHTML, />Normal</, 'the button offers to switch back');
@@ -2583,7 +2585,7 @@ test('review: Printing opens the picker; picking one changes the scan and return
   a.element('#printSel').value = 'sol-cmm';
   a.element('#printSel').onchange();
   assert.equal(a.state().recent[0].cardId, 'sol-cmm');
-  assert.deepEqual(json(d.cards), [{ cardId: 'sol-cmm', foil: false, qty: 1, board: 'main' }]);
+  assert.deepEqual(untimed(d.cards), [{ cardId: 'sol-cmm', foil: false, qty: 1, board: 'main' }]);
   assert.match(a.element('#toast').innerHTML, /Changed to Commander Masters \(CMM\) #1080 in Burn/);
   assert.match(modal(), /<h2>Review scans<\/h2>/, 'back on the review list');
   assert.equal(cardFetches, 1, 'the card and its printings were cached for the session');
@@ -3989,4 +3991,94 @@ test('review (CodeRabbit): ticking Jig starts auto-scan only on the Scan tab in 
   await a.call('setJig', true);
   assert.equal(a.eval('cam.auto'), true);
   a.call('stopCamera');
+});
+
+// ---------------------------------------------------------------- sorting (release 25)
+const sortApp = () => {
+  const a = app();
+  const add = (dest, id, name, type, o = {}) => {
+    a.call('cache', card(id, { name, type_line: type, oracle_id: id + '-oracle', ...o }));
+    a.call('addTo', dest, id, false, 1, o.board || 'main');
+  };
+  return { a, add };
+};
+const ids = (html) => [...html.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+
+test('collection sorts by card type (artifact creatures are creatures, artifact lands are lands) and by oldest', () => {
+  const { a, add } = sortApp();
+  add('collection', 'land', 'Forest', 'Basic Land — Forest');
+  add('collection', 'golem', 'Golem', 'Artifact Creature — Golem');
+  add('collection', 'bolt', 'Bolt', 'Instant');
+  add('collection', 'vault', 'Vault', 'Artifact Land');
+  add('collection', 'ring', 'Ring', 'Artifact');
+  add('collection', 'odd', 'Odd', 'Conspiracy');
+  const before = json(a.state().collection);
+  a.element('#collSort').value = 'type';
+  a.call('renderCollection');
+  assert.deepEqual(ids(a.element('#collList').innerHTML), ['golem', 'bolt', 'ring', 'land', 'vault', 'odd']);
+  a.element('#collSort').value = 'oldest';
+  a.call('renderCollection');
+  assert.deepEqual(ids(a.element('#collList').innerHTML), ['land', 'golem', 'bolt', 'vault', 'ring', 'odd']);
+  a.element('#collSort').value = 'recent';
+  a.call('renderCollection');
+  assert.deepEqual(ids(a.element('#collList').innerHTML), ['odd', 'ring', 'vault', 'bolt', 'golem', 'land']);
+  assert.deepEqual(json(a.state().collection), before, 'sorting never reorders or changes the saved collection');
+});
+
+test('entries saved without an added time sort last, newest and oldest first alike, in saved order', () => {
+  const { a } = sortApp();
+  const C = { a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' }, d: { name: 'D' } };
+  const list = [{ cardId: 'a' }, { cardId: 'b', added: 200 }, { cardId: 'c' }, { cardId: 'd', added: 100 }];
+  a.eval('globalThis.C = ' + JSON.stringify(C));
+  const sorted = (s) => json(a.call('sortCards', list, s, a.eval('(e) => C[e.cardId]'))).map((e) => e.cardId);
+  assert.deepEqual(sorted('recent'), ['b', 'd', 'a', 'c']);
+  assert.deepEqual(sorted('oldest'), ['d', 'b', 'a', 'c']);
+  assert.deepEqual(list.map((e) => e.cardId), ['a', 'b', 'c', 'd'], 'the list passed in is not reordered');
+});
+
+test('the collection sort is remembered on this device, apart from the saved data', () => {
+  const { a } = sortApp();
+  a.element('#collSort').value = 'type';
+  a.element('#collSort').onchange();
+  assert.deepEqual(JSON.parse(a.stored.get('mtgscan.sort')), { coll: 'type' });
+  assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'type');
+  a.flush();
+  assert.equal(a.stored.get(storageKey), undefined, 'picking a sort saves nothing to the collection data');
+  a.stored.set('mtgscan.sort', JSON.stringify({ coll: 'nonsense' }));
+  assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'recent', 'an unknown sort falls back');
+  a.stored.set('mtgscan.sort', 'not json');
+  assert.equal(a.call('sortPref', 'coll', a.eval('COLL_SORTS'), 'recent'), 'recent', 'unreadable prefs fall back');
+  a.call('setSortPref', 'deck', 'cmc');
+  assert.deepEqual(JSON.parse(a.stored.get('mtgscan.sort')), { deck: 'cmc' }, 'unreadable prefs are replaced, not merged');
+});
+
+test('deck cards sort within each board by the chosen sort, remembered for every deck', () => {
+  const { a, add } = sortApp();
+  const d = a.call('createDeck', 'Burn');
+  add(d.id, 'land', 'Mountain', 'Basic Land — Mountain');
+  add(d.id, 'bolt', 'Bolt', 'Instant', { cmc: 1 });
+  add(d.id, 'ogre', 'Ogre', 'Creature — Ogre', { cmc: 3 });
+  add(d.id, 'cmdr', 'Zada', 'Legendary Creature — Goblin', { board: 'commander' });
+  add(d.id, 'side', 'Abrade', 'Instant', { board: 'side' });
+  const before = json(a.state().decks[0].cards);
+  a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
+  a.call('renderDeckDetail');
+  let html = a.element('#deckDetail').innerHTML;
+  assert.match(html, /<option value="name" selected>Name<\/option>/, 'Name by default, as before');
+  assert.deepEqual(ids(html), ['cmdr', 'bolt', 'land', 'ogre', 'side'], 'boards stay in order, names A–Z within each');
+  a.element('#deckSort').onchange({ target: { value: 'type' } });
+  html = a.element('#deckDetail').innerHTML;
+  assert.match(html, /<option value="type" selected>/);
+  assert.deepEqual(ids(html), ['cmdr', 'ogre', 'bolt', 'land', 'side']);
+  assert.deepEqual(JSON.parse(a.stored.get('mtgscan.sort')), { deck: 'type' });
+  a.element('#deckSort').onchange({ target: { value: 'recent' } });
+  assert.deepEqual(ids(a.element('#deckDetail').innerHTML), ['cmdr', 'ogre', 'bolt', 'land', 'side'], 'newest added first');
+  a.element('#deckSort').onchange({ target: { value: 'oldest' } });
+  assert.deepEqual(ids(a.element('#deckDetail').innerHTML), ['cmdr', 'land', 'bolt', 'ogre', 'side']);
+  assert.deepEqual(json(a.state().decks[0].cards), before, 'sorting never reorders or changes the saved deck');
+  const other = a.call('createDeck', 'Elves');
+  a.call('addTo', other.id, 'ogre', false, 1);
+  a.eval(`openDeckId = ${JSON.stringify(other.id)}`);
+  a.call('renderDeckDetail');
+  assert.match(a.element('#deckDetail').innerHTML, /<option value="oldest" selected>/, 'the same sort for another deck');
 });
