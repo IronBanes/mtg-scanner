@@ -4003,6 +4003,7 @@ const sortApp = () => {
   return { a, add };
 };
 const ids = (html) => [...html.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+const heads = (html) => [...html.matchAll(/<li class="type-head">([^<]+)<\/li>/g)].map((m) => m[1]);
 
 test('collection sorts by card type (artifact creatures are creatures, artifact lands are lands) and by oldest', () => {
   const { a, add } = sortApp();
@@ -4012,13 +4013,19 @@ test('collection sorts by card type (artifact creatures are creatures, artifact 
   add('collection', 'vault', 'Vault', 'Artifact Land');
   add('collection', 'ring', 'Ring', 'Artifact');
   add('collection', 'odd', 'Odd', 'Conspiracy');
-  const before = json(a.state().collection);
   a.element('#collSort').value = 'type';
   a.call('renderCollection');
   assert.deepEqual(ids(a.element('#collList').innerHTML), ['golem', 'bolt', 'ring', 'land', 'vault', 'odd']);
+  a.call('addTo', 'collection', 'golem', false, 2);
+  const before = json(a.state().collection);
+  a.call('renderCollection');
+  assert.deepEqual(heads(a.element('#collList').innerHTML), ['Creatures (3)', 'Instants (1)', 'Artifacts (1)', 'Lands (2)', 'Other (1)'],
+    'a heading before each type group, counting copies');
+  assert.match(a.element('#collList').innerHTML, /<li class="type-head">Creatures \(3\)<\/li><li [^>]*data-id="golem"/);
   a.element('#collSort').value = 'oldest';
   a.call('renderCollection');
   assert.deepEqual(ids(a.element('#collList').innerHTML), ['land', 'golem', 'bolt', 'vault', 'ring', 'odd']);
+  assert.deepEqual(heads(a.element('#collList').innerHTML), [], 'headings only for the Card type sort');
   a.element('#collSort').value = 'recent';
   a.call('renderCollection');
   assert.deepEqual(ids(a.element('#collList').innerHTML), ['odd', 'ring', 'vault', 'bolt', 'golem', 'land']);
@@ -4085,6 +4092,8 @@ test('deck cards sort within each board by the chosen sort, remembered for every
   html = a.element('#deckDetail').innerHTML;
   assert.match(html, /<option value="type" selected>/);
   assert.deepEqual(ids(html), ['cmdr', 'ogre', 'bolt', 'land', 'side']);
+  assert.deepEqual(heads(html), ['Creatures (1)', 'Instants (1)', 'Lands (1)', 'Instants (1)'],
+    'headings per board (main, then side), none in the commander board');
   assert.deepEqual(JSON.parse(a.stored.get('mtgscan.sort')), { deck: 'type' });
   a.element('#deckSort').onchange({ target: { value: 'recent' } });
   assert.deepEqual(ids(a.element('#deckDetail').innerHTML), ['cmdr', 'ogre', 'bolt', 'land', 'side'], 'newest added first');

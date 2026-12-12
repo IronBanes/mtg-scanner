@@ -1859,6 +1859,20 @@ const typeRank = (card) => {
   const t = TYPE_PICK.find((x) => front.includes(x));
   return t ? TYPE_RANK.indexOf(t) : TYPE_RANK.length;
 };
+const TYPE_HEADS = ['Creatures', 'Planeswalkers', 'Battles', 'Instants', 'Sorceries', 'Artifacts', 'Enchantments', 'Lands', 'Other'];
+/** Rows for the Card type sort, with a heading ("Creatures (12)") before each type group. rows: entries
+    already sorted by type; C(e): the entry's card; row(e): its row HTML; n(e): the copies it counts. */
+function withTypeHeads(rows, C, row, n) {
+  const count = {};
+  rows.forEach((e) => { const r = typeRank(C(e)); count[r] = (count[r] || 0) + (Number(n(e)) || 0); });
+  let last = -1;
+  return rows.map((e) => {
+    const r = typeRank(C(e));
+    const head = r === last ? '' : `<li class="type-head">${TYPE_HEADS[r]} (${count[r]})</li>`;
+    last = r;
+    return head + row(e);
+  }).join('');
+}
 const SORT_LABELS = { recent: 'Newest', oldest: 'Oldest', name: 'Name', type: 'Card type', price: 'Price', change: 'Price change',
   cmc: 'Mana value', color: 'Color', rarity: 'Rarity', set: 'Set', qty: 'Quantity' };
 const COLL_SORTS = ['recent', 'oldest', 'name', 'type', 'price', 'change', 'set', 'rarity', 'color', 'cmc', 'qty'];
@@ -2022,7 +2036,7 @@ function renderCollection() {
   const copies = (rows) => rows.reduce((s, e) => s + (Number(tradeOnly ? e.trade : e.qty) || 0), 0);
   $('#collShown').textContent = filtering ? `Showing ${copies(list)} of ${copies(inView)} · ${money(shown)}` : '';
   $('#collShown').classList.toggle('hidden', !filtering);
-  $('#collList').innerHTML = (list.length ? list.map((e) => {
+  const row = (e) => {
     const c = state.cards[e.cardId];
     const uses = c ? deckUses(c.oracle_id, ctx) : [];
     // the shared badge goes after the trade badge, on the same name line; its title lists the decks
@@ -2034,7 +2048,9 @@ function renderCollection() {
     // a badge by the name (like FOIL): the grey set line is truncated on phones and would hide it
     // data-cond / data-lang: the row's +/− change this copy, not another condition's
     return cardRow(e, { qtyControls: true, extra }).replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" data-cond="${condOf(e)}" data-lang="${langOf(e)}" `);
-  }).join('')
+  };
+  const rows = sort === 'type' ? withTypeHeads(list, C, row, (e) => (tradeOnly ? e.trade : e.qty)) : list.map(row).join('');
+  $('#collList').innerHTML = (list.length ? rows
     : `<li class="empty">${tradeOnly && !state.collection.some((e) => e.trade > 0) ? 'Nothing marked for trade yet. Open a card you own and set how many to trade.'
       : tradeOnly || state.collection.length ? 'Nothing matches.' : 'Your collection is empty. Scan cards with “Collection” selected, or add them from Search.'}</li>`);
 }
@@ -2395,7 +2411,7 @@ function renderDeckDetail() {
     if (!rows.length) return;
     const n = rows.reduce((s, e) => s + e.qty, 0), v = rows.reduce((s, e) => s + e.qty * unitPrice(state.cards[e.cardId], e.foil), 0);
     html += `<div class="section-title"><span>${label} (${n})</span><span>${money(v)}</span></div><ul class="cards">`;
-    html += rows.map((e) => {
+    const row = (e) => {
       const oid = state.cards[e.cardId].oracle_id;
       const own = ctx.owned.get(oid) || 0;
       const uses = deckUses(oid, ctx);
@@ -2408,7 +2424,10 @@ function renderDeckDetail() {
       const extra = s ? ` <span class="badge shared${shortHere ? ' short' : ''}" title="${esc(shortHere ? `Your decks need ${s.need}, you own ${s.own}` : `In ${uses.map((u) => u.deck.name).join(', ')}`)}">${uses.length} deck${uses.length === 1 ? '' : 's'}</span>` : '';
       return cardRow(e, { qtyControls: true, extra, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })
         .replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" data-board="${b}" `);
-    }).join('') + '</ul>';
+    };
+    // type headings in every board but the commander's (one or two cards need no heading)
+    html += (deckSort === 'type' && b !== 'commander' ? withTypeHeads(rows, (e) => state.cards[e.cardId], row, (e) => e.qty)
+      : rows.map(row).join('')) + '</ul>';
   });
   if (!d.cards.length && tab === 'cards') html += `<p class="empty">Empty deck. Add cards from Search, scan them in, or import a list.</p>`;
   $('#deckDetail').innerHTML = html;
