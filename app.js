@@ -94,8 +94,10 @@ const defaultState = () => ({
   // {id, name, format, created, cards:[{cardId, foil, qty, board, added?}]} — added (release 25): when the card
   // went into the deck; absent on cards added before then (they sort last by time). Additive, so no SCHEMA bump
   decks: [],
-  // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?, cond?, lang?} — optional flags, absent = false;
-  // cond/lang: the collection copy the scan added (when it went to the collection)
+  // {cardId, foil, t, dest, alsoColl?, destLost?, collLost?, cond?, lang?, check?} — optional flags, absent = false;
+  // cond/lang: the collection copy the scan added (when it went to the collection); check (release 26): Exact
+  // printing couldn't confirm the printing (a number-only match, or the name's default printing), so it's
+  // listed under Check printings until changed or kept. Additive, so no SCHEMA bump
   recent: [],
   // cond/lang: what new collection copies are (Settings)
   // backupAt/backupSig/backupSnooze (release 21): when the last backup was saved, a fingerprint of
@@ -638,7 +640,10 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
     if (card) { if (levRatio(text, frontName(card.name)) >= 0.8) lastNameVariant = vi; break; }
   }
   if (!card) return { card: null, text: firstText };
+  // check: Exact printing is on but couldn't confirm the printing (set code + number, or an old card's number)
+  let check = false;
   if (exact) {
+    check = true;
     try {
       await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•· ' });
       const setCanvas = cropForOcr(src, rect, SET_ZONE, 700);
@@ -649,9 +654,15 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
         for (const s of sets.slice(0, 3)) {
           try {
             const p = await sf(`/cards/${s.toLowerCase()}/${num}`);
-            if (p.oracle_id === card.oracle_id) { card = p; matched = true; break; }
+            if (p.oracle_id === card.oracle_id) { card = p; matched = true; check = false; break; }
           } catch {}
         }
+      }
+      // A modern line ("176/274", "C 0176") whose set code misread: find the printing by name and number
+      // alone. Picked only when one printing has that number, and still flagged for a check.
+      if (!matched && num && modernNumber(r2.data.text)) {
+        const p = await printingByNumber(card, num);
+        if (p) { card = p; matched = true; }
       }
       // No set code (or none of them matched): an older card prints just its collector number and a
       // copyright year across the full-width bottom strip. One extra OCR pass and at most one request.
@@ -664,12 +675,18 @@ async function identifyFrom(src, rect, { exact = state.settings.exact, oldFrame 
         // didn't read, and its year would pick some other printing, so only older years are used
         if ((oldNum || year) && !(year >= 2015)) {
           const p = await printingByNumber(card, oldNum, year);
-          if (p) card = p;
+          if (p) { card = p; if (oldNum) check = false; } // a year alone is a weaker match: still check it
         }
       }
     } catch (e) { console.warn('set ocr failed', e); }
   }
-  return { card, text };
+  return { card, text, check };
+}
+/** Does a bottom-left read hold a modern collector number ("176/274", or a rarity letter and number as
+    in "C 0176")? An older card's "Illus." / Wizards line doesn't, so its stray digits aren't used. */
+function modernNumber(text) {
+  const t = String(text).toUpperCase().replace(/[|]/g, 'I');
+  return !/ILLUS|WIZARDS/.test(t) && /\b\d{1,4}\s*\/\s*\d{1,4}\b|\b[CURMLST]\s+\d{1,4}\b/.test(t);
 }
 
 /** Edge strength profiles of a gray W×H image: col[x] sums |left-right| change over the middle rows (vertical
@@ -1079,8 +1096,8 @@ async function scanOnce() {
   const rect = guideRectInVideo(); if (!rect) return;
   cam.busy = true; $('#shutterBtn').disabled = true; setStatus('Reading card…');
   try {
-    const v = $('#video'), { card, text } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight);
-    if (card) { beep(); showResult(cache(card), text); setStatus(''); }
+    const v = $('#video'), { card, text, check } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight);
+    if (card) { beep(); showResult(cache(card), text, check); setStatus(''); }
     else { setStatus(text ? `Couldn't match "${text}" — try again, or tap Type` : 'No card name found — fill the frame & hold steady'); beep(300); }
   } catch (e) { setStatus('Error: ' + e.message); }
   finally { cam.busy = false; $('#shutterBtn').disabled = camSwitching; }
@@ -1121,7 +1138,7 @@ async function loopAuto() {
       // Old-frame crops add two OCR passes to every miss, so auto-scan only uses them when "Scanning old cards"
       // is on in Settings. The shutter and Photo buttons always try them.
       const moves = cam.moves; // a card that moves during the read makes this frame stale
-      const v = $('#video'), { card, text } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight, { exact: state.settings.exact, oldFrame: !!state.settings.oldCards },
+      const v = $('#video'), { card, text, check } = await identifyNearGuide(v, rect, v.videoWidth, v.videoHeight, { exact: state.settings.exact, oldFrame: !!state.settings.oldCards },
         // edge retry on every other miss, so a busy table can't double every frame; the jig's black bed isn't busy,
         // and its stack height moves the card ±4%, so there it retries every miss
         { retry: !!state.settings.jig || (cam.misses || 0) % 2 === 0 });
@@ -1151,7 +1168,7 @@ async function loopAuto() {
         // two frames must agree on the card (oracle id), not the printing: the printing comes from a small, noisy
         // bottom-line read on older cards and can differ between frames; the confirming frame's printing is added
         if (cam.lastSeen === card.oracle_id && (cam.gap || cam.lastAdded !== card.oracle_id)) {
-          const s = cache(card); addScanned(s, { quiet: true }); beep();
+          const s = cache(card); addScanned(s, { quiet: true, check }); beep();
           cam.lastAdded = card.oracle_id; cam.gap = false;
           outline('found'); setStatus(`✓ ${s.name} — ${money(unitPrice(s, foilOn()))}. Next card!`);
           const at = (cam.foundAt = Date.now()); // only this add's timer may clear its green
@@ -1180,8 +1197,8 @@ async function scanPhoto(file) {
   try {
     // the centered box spans the photo: look for a card 60–105% of its size (on a real photo of a card filling
     // ~79% of the frame this found it within 2%; going down to 35% picked up false edge pairs)
-    const { card, text } = await identifyNearGuide(img, rect, W, H, {}, { sizes: [0.6, 1.05] });
-    if (card) { beep(); showResult(cache(card), text); setStatus(''); }
+    const { card, text, check } = await identifyNearGuide(img, rect, W, H, {}, { sizes: [0.6, 1.05] });
+    if (card) { beep(); showResult(cache(card), text, check); setStatus(''); }
     else setStatus(text ? `Couldn't match "${text}" — crop the photo to the card, or tap Type` : 'No card name found in photo');
   } catch (e) { setStatus('Error: ' + e.message); }
   URL.revokeObjectURL(img.src);
@@ -1271,9 +1288,10 @@ function setTrade(cardId, foil, n, copy = null) {
 function alsoToCollection(dest) {
   return !!state.settings.alsoCollection && dest !== 'none' && dest !== 'collection' && state.decks.some((d) => d.id === dest);
 }
-function addScanned(card, { quiet } = /** @type {{ quiet?: boolean }} */ ({})) {
+function addScanned(card, { quiet, check } = /** @type {{ quiet?: boolean, check?: boolean }} */ ({})) {
   const foil = foilOn(), dest = state.settings.dest, also = alsoToCollection(dest);
   const entry = { cardId: card.id, foil, t: Date.now(), dest };
+  if (check) entry.check = true; // the printing wasn't confirmed: listed under Check printings
   if (also) entry.alsoColl = true; // so Undo takes it out of the collection too
   // a scan into the collection remembers which copy it added (Settings → New copies), so Undo and Review
   // take out or change that copy and not another condition's
@@ -1343,6 +1361,7 @@ function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
   const inColl = entry.alsoColl ? (!entry.collLost && swap('collection')) : null;
   if (inDest === false) entry.destLost = true;
   if (inColl === false) entry.collLost = true;
+  if (cardId !== entry.cardId) delete entry.check; // a printing was picked: nothing left to check
   entry.cardId = cardId;
   entry.foil = !!foil;
   save(); renderAll();
@@ -1353,7 +1372,7 @@ function changeScan(entry, { cardId = entry.cardId, foil = entry.foil } = {}) {
 }
 
 // ---------------------------------------------------------------- scan result (single)
-function showResult(card, ocrText) {
+function showResult(card, ocrText, check = false) {
   const foil = foilOn(), dest = state.settings.dest;
   const el = $('#scanResult');
   el.innerHTML = `<div class="result">
@@ -1363,13 +1382,14 @@ function showResult(card, ocrText) {
       <div class="muted">${esc(card.set_name)} · #${esc(card.cn)} · ${esc(card.rarity)}</div>
       <div class="price">${money(unitPrice(card, foil))}${foil ? ' <span class="badge foil">FOIL</span>' : ''}</div>
       ${ocrText && norm(ocrText) !== norm(frontName(card.name)) ? `<div class="muted">Read as “${esc(ocrText)}”</div>` : ''}
+      ${check ? '<div class="warn">Printing not confirmed — check it</div>' : ''}
       <div class="actions">
         <button class="btn primary small" id="resAdd">${dest === 'none' ? 'Keep in recent' : 'Add to ' + esc(destLabel(dest))}</button>
         <button class="btn small" id="resPrint">Other printing</button>
         <button class="btn small ghost" id="resNo">Wrong card</button>
       </div>
     </div></div>`;
-  $('#resAdd').onclick = () => { addScanned(card); el.innerHTML = ''; };
+  $('#resAdd').onclick = () => { addScanned(card, { check }); el.innerHTML = ''; };
   $('#resPrint').onclick = () => openCard(card.id, { afterAdd: () => (el.innerHTML = '') });
   $('#resNo').onclick = () => { el.innerHTML = ''; manualEntry(ocrText); };
 }
@@ -1415,8 +1435,12 @@ function renderRecent() {
   const list = state.recent.filter((r) => state.cards[r.cardId]);
   const total = list.reduce((s, r) => s + unitPrice(state.cards[r.cardId], r.foil), 0);
   $('#recentTotal').textContent = list.length ? `${list.length} · ${money(total)}` : '';
+  const checks = list.filter((r) => r.check).length;
+  $('#checkBtn').textContent = `Check printings (${checks})`;
+  $('#checkBtn').classList.toggle('hidden', !checks);
   $('#recentList').innerHTML = list.length
-    ? list.slice(0, 100).map((r) => cardRow(r, { sub: r.dest && r.dest !== 'none' ? ' · → ' + esc(destLabel(r.dest)) : '' })).join('')
+    ? list.slice(0, 100).map((r) => cardRow(r, { sub: r.dest && r.dest !== 'none' ? ' · → ' + esc(destLabel(r.dest)) : '',
+      extra: r.check ? ' <span class="badge check" title="Printing not confirmed">check</span>' : '' })).join('')
     : `<li class="empty">Scanned cards show up here with their prices.</li>`;
 }
 
@@ -1425,13 +1449,24 @@ function renderRecent() {
     foil on or off, or remove (which undoes the scan, copies and all). Each button's data-i points into the
     entries captured when the list was drawn, not into state.recent, so a scan added meanwhile (auto-scan, an
     Undo) can't shift a button onto another card; an entry no longer in recent is ignored. */
-function openScanReview() {
+let reviewChecks = false; // the Review screen is showing only the scans to check (Check printings)
+function openScanReview({ checks = reviewChecks } = {}) {
   ++modalSeq; // stops a printing list still loading from the picker this list replaces
-  const rows = state.recent.filter((entry) => state.cards[entry.cardId]).slice(0, 50).map((entry, i) => ({ entry, i }));
-  showModal(`<h2>Review scans</h2>
+  reviewChecks = checks;
+  const rows = state.recent.filter((entry) => state.cards[entry.cardId] && (!checks || entry.check)).slice(0, checks ? 300 : 50)
+    .map((entry, i) => ({ entry, i }));
+  showModal(checks ? `<h2>Check printings</h2>
+    <p class="muted">The scanner couldn’t confirm these printings. Tap Printing to pick the right one (the old copy is swapped for it), or Keep if it’s right.</p>
+    <ul class="cards">${rows.map(reviewRowHtml).join('')}</ul>
+    ${rows.length ? '' : '<p class="empty">All checked.</p>'}` : `<h2>Review scans</h2>
     <ul class="cards">${rows.map(reviewRowHtml).join('')}</ul>
     ${rows.length ? '' : '<p class="empty">No recent scans to review.</p>'}`);
   const at = (b) => { const e = rows[Number(b.dataset.i)]?.entry; return e && state.recent.includes(e) ? e : null; };
+  $$('[data-rev-keep]').forEach((b) => (b.onclick = () => {
+    const entry = at(b); if (!entry) return;
+    delete entry.check; save(); renderRecent();
+    openScanReview();
+  }));
   $$('[data-rev-print]').forEach((b) => (b.onclick = () => { const entry = at(b); return entry ? openReviewPrinting(entry) : undefined; }));
   $$('[data-rev-foil]').forEach((b) => (b.onclick = () => {
     const entry = at(b); if (!entry) return;
@@ -1461,11 +1496,12 @@ function reviewRowHtml({ entry, i }) {
   return `<li class="rev">
     <img src="${esc(c.thumb)}" alt="" loading="lazy">
     <div class="meta">
-      <div class="n">${esc(c.name)}${foil ? '<span class="badge foil">FOIL</span>' : ''}</div>
+      <div class="n">${esc(c.name)}${foil ? '<span class="badge foil">FOIL</span>' : ''}${entry.check ? ' <span class="badge check">check</span>' : ''}</div>
       <div class="s">${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${money(unitPrice(c, foil))}${dest}</div>
     </div>
     <div class="rev-actions">
       <button class="btn small ghost" data-rev-print data-i="${i}">Printing</button>
+      ${entry.check ? `<button class="btn small ghost" data-rev-keep data-i="${i}">Keep</button>` : ''}
       <button class="btn small ghost" data-rev-foil data-i="${i}"${canToggle ? '' : ' disabled'}>${foil ? 'Normal' : 'Foil'}</button>
       <button class="btn small ghost danger" data-rev-remove data-i="${i}">Remove</button>
     </div>
@@ -1491,6 +1527,7 @@ async function openReviewPrinting(entry) {
   $('#revPrintBack').onclick = () => openScanReview();
   await wirePrintingPicker(c, ++modalSeq, {
     onPick: (id) => {
+      if (id === entry.cardId && entry.check) { delete entry.check; save(); renderRecent(); toast('Kept this printing'); return openScanReview(); }
       const r = changeScan(entry, { cardId: id });
       const p = state.cards[id];
       scanChangeToast(r, entry, `Changed to ${p ? `${p.set_name} (${p.set.toUpperCase()}) #${p.cn}` : 'another printing'}`);
@@ -2422,7 +2459,10 @@ function renderDeckDetail() {
       const s = uses.length > 1 && b !== 'maybe' && !isBasicLand(state.cards[e.cardId].type) ? sharedShortage(oid, ctx) : null;
       const shortHere = s && s.short > 0 && own >= need[oid];
       const extra = s ? ` <span class="badge shared${shortHere ? ' short' : ''}" title="${esc(shortHere ? `Your decks need ${s.need}, you own ${s.own}` : `In ${uses.map((u) => u.deck.name).join(', ')}`)}">${uses.length} deck${uses.length === 1 ? '' : 's'}</span>` : '';
-      return cardRow(e, { qtyControls: true, extra, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })
+      // "not owned" is a badge button by the name (the grey line is cut off on phones): tapping it says you
+      // own the card, it just isn't in the collection yet, and adds it there (with Undo)
+      const fix = own ? '' : ' <button type="button" class="badge own-fix" data-own-fix title="Not in your collection — tap to add it">not owned ＋</button>';
+      return cardRow(e, { qtyControls: true, extra: extra + fix, sub: own ? ` · own ${own}` : ' · <span class="warn">not owned</span>' })
         .replace('<li ', `<li data-foil="${e.foil ? 1 : 0}" data-board="${b}" `);
     };
     // type headings in every board but the commander's (one or two cards need no heading)
@@ -2456,6 +2496,33 @@ function shoppingList(d) {
     return { cardId: e.cardId, name: card.name, foil: !!e.foil, need: n, have, missing, unit, total: unit * missing };
   }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
 }
+/** "I own it": add the copies a deck needs of a card you don't have in the collection (main, side and
+    commander count, as in "Not owned"; a maybe card adds one), as Settings → New copies, with Undo.
+    Returns the copies added (0 when the deck or card is gone, or you already own enough). */
+function ownDeckCard(deckId, cardId, foil) {
+  const d = state.decks.find((x) => x.id === deckId), c = state.cards[cardId];
+  if (!d || !c) return 0;
+  const need = d.cards.filter((e) => e.board !== 'maybe' && state.cards[e.cardId]?.oracle_id === c.oracle_id)
+    .reduce((s, e) => s + (Number(e.qty) || 0), 0);
+  const n = Math.max(need ? 0 : 1, need - ownedCount(c.oracle_id));
+  if (!n) return 0;
+  const copy = newCopy();
+  addTo('collection', cardId, foil, n, 'main', copy);
+  renderAll();
+  toast(`Added ${n} ${c.name} to Collection`, 'Undo', () => { removeFrom('collection', cardId, foil, n, 'main', copy); renderAll(); });
+  return n;
+}
+/** "I own these" on the shopping list: add every missing copy to the collection in one go, with Undo. */
+function ownShoppingList(rows) {
+  const copy = newCopy();
+  rows.forEach((r) => addTo('collection', r.cardId, r.foil, r.missing, 'main', copy));
+  renderAll();
+  const n = rows.reduce((s, r) => s + r.missing, 0);
+  toast(`Added ${n} card${n === 1 ? '' : 's'} to Collection`, 'Undo', () => {
+    rows.forEach((r) => removeFrom('collection', r.cardId, r.foil, r.missing, 'main', copy));
+    renderAll();
+  });
+}
 function shoppingText(rows) {
   return [...rows.map((r) => `${r.missing} ${r.name}`), '', `Total: ${money(rows.reduce((s, r) => s + r.total, 0))}`].join('\n');
 }
@@ -2465,8 +2532,10 @@ function showShoppingList(d) {
   showModal(`<h2>Shopping list</h2>
     ${rows.length ? `<ul class="cards">${rows.map((r) => `<li><div class="meta"><div class="n">${r.missing}× ${esc(r.name)}${r.foil ? '<span class="badge foil">FOIL</span>' : ''}</div><div class="s">need ${r.need} · own ${r.have}</div></div><div class="p"><b>${money(r.total)}</b></div></li>`).join('')}
       <li class="shop-total"><div class="meta"><div class="n">Total</div><div class="s">${copies} card${copies === 1 ? '' : 's'} to buy</div></div><div class="p"><b>${money(sum)}</b></div></li></ul>
-    <div class="row gap"><button class="btn grow" id="shopCopy">Copy list</button><button class="btn grow" id="shopCsv">Export CSV</button></div>` : `<p class="empty">You own every card in this deck.</p>`}`);
+    <div class="row gap"><button class="btn grow" id="shopCopy">Copy list</button><button class="btn grow" id="shopCsv">Export CSV</button></div>
+    <button class="btn ghost" id="shopOwn" style="width:100%">I own these — add to Collection</button>` : `<p class="empty">You own every card in this deck.</p>`}`);
   if (!rows.length) return;
+  $('#shopOwn').onclick = () => { hideModal(); ownShoppingList(rows); };
   $('#shopCopy').onclick = () => copyText(shoppingText(rows), 'Shopping list copied');
   $('#shopCsv').onclick = () => downloadCsv(d.name + ' shopping list', rows.map((r) => ({ cardId: r.cardId, qty: r.missing, foil: r.foil })));
 }
@@ -3054,6 +3123,12 @@ document.addEventListener('click', (e) => {
     if (delta > 0) addTo(dest, id, foil, 1, li.dataset.board || 'main', copy); else removeFrom(dest, id, foil, 1, li.dataset.board || 'main', copy);
     renderAll(); return;
   }
+  const fix = /** @type {HTMLElement} */ (e.target).closest('[data-own-fix]');
+  if (fix) {
+    const li = fix.closest('li');
+    ownDeckCard(openDeckId, li.dataset.id, li.dataset.foil === '1');
+    return;
+  }
   const o = /** @type {HTMLElement} */ (e.target).closest('[data-open]');
   if (o) openFromEl(o);
 });
@@ -3103,7 +3178,8 @@ function init() {
   $('#autoBtn').onclick = () => (cam.auto ? stopAuto() : startAuto());
   $('#photoInput').onchange = (e) => { const f = e.target.files[0]; if (f) scanPhoto(f); e.target.value = ''; };
   $('#manualBtn').onclick = () => manualEntry();
-  $('#recentReviewBtn').onclick = () => openScanReview();
+  $('#recentReviewBtn').onclick = () => openScanReview({ checks: false });
+  $('#checkBtn').onclick = () => openScanReview({ checks: true });
   $('#recentClearBtn').onclick = () => { if (state.recent.length && confirm('Clear recent scans? (Cards already added to your collection or decks stay there.)')) { state.recent = []; save(); renderRecent(); } };
   $('#recentAddAllBtn').onclick = () => {
     const items = state.recent.filter((r) => state.cards[r.cardId] && (!r.dest || r.dest === 'none'));

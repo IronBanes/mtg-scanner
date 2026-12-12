@@ -4106,3 +4106,112 @@ test('deck cards sort within each board by the chosen sort, remembered for every
   a.call('renderDeckDetail');
   assert.match(a.element('#deckDetail').innerHTML, /<option value="oldest" selected>/, 'the same sort for another deck');
 });
+
+// ---------------------------------------------------------------- printing checks and "I own it" (release 26)
+const wilt = (id, o = {}) => card(id, { name: 'Wilt', oracle_id: 'wilt-oracle', collector_number: '176', ...o });
+
+test('a misread set code with a readable number finds the printing by number, flagged for a check', async () => {
+  const a = app({
+    ocr: ['Wilt', '176/274 C\nZXQ • EN'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(wilt('wilt-default', { collector_number: '1' }))
+      : url.pathname === '/cards/search' ? ok({ data: [wilt('wilt-176')] })
+        : failure(404)),
+  });
+  const r = await a.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(r.card.id, 'wilt-176');
+  assert.equal(r.check, true, 'a number-only match still gets a check');
+  const search = a.requests.find(({ url }) => url.pathname === '/cards/search');
+  assert.equal(search.url.searchParams.get('q'), '!"Wilt" cn:176');
+  assert.ok(a.requests.some(({ url }) => url.pathname === '/cards/zxq/176'), 'the set code was tried first');
+});
+
+test('the check flag: off for a set code match and with Exact printing off, on for the default printing', async () => {
+  const confirmed = app({
+    ocr: ['Sol Ring', 'U 0263 C21 • EN'],
+    route: (url) => (url.pathname === '/cards/named' ? ok(card()) : url.pathname === '/cards/c21/263' ? ok(card('c21-ring')) : failure(404)),
+  });
+  assert.equal((await confirmed.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true })).check, false);
+  const fast = app({ ocr: ['Sol Ring'], route: () => ok(card()) });
+  assert.equal((await fast.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: false })).check, false);
+  const unread = app({ ocr: ['Sol Ring', 'blur', 'blur'], route: (url) => (url.pathname === '/cards/named' ? ok(card()) : failure(404)) });
+  const r = await unread.call('identifyFrom', {}, { x: 0, y: 0, w: 200, h: 280 }, { exact: true });
+  assert.equal(r.card.id, 'sol-ring');
+  assert.equal(r.check, true, 'nothing at the bottom read: the default printing gets a check');
+});
+
+test('modernNumber tells a modern number line from an old card\'s artist line', () => {
+  const a = app();
+  assert.equal(a.call('modernNumber', '176/274 C\nZNR • EN'), true);
+  assert.equal(a.call('modernNumber', 'C 0176\nWOE • EN'), true);
+  assert.equal(a.call('modernNumber', 'Illus. Rob Alexander 12/350'), false);
+  assert.equal(a.call('modernNumber', 'ZNR EN'), false);
+});
+
+test('Check printings lists flagged scans; Keep or a new printing clears the flag and swaps the copy', () => {
+  const keep = { dataset: { i: '0' } }; // the Keep button on the first row of the list
+  const a = app({ all: { '[data-rev-keep]': [keep] } });
+  a.call('cache', wilt('wilt-a'));
+  a.call('cache', wilt('wilt-b', { collector_number: '9' }));
+  a.call('cache', card());
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['wilt-a'], { check: true });
+  a.call('addScanned', a.state().cards['sol-ring']);
+  assert.equal(a.state().recent[1].check, true);
+  assert.ok(!('check' in a.state().recent[0]), 'a confirmed scan has no flag');
+  assert.equal(a.element('#checkBtn').textContent, 'Check printings (1)');
+  assert.ok(!a.element('#checkBtn').classList.contains('hidden'));
+  assert.match(a.element('#recentList').innerHTML, /badge check/);
+  a.call('openScanReview', { checks: true });
+  const modal = a.element('#modalBody').innerHTML;
+  assert.match(modal, /Check printings/);
+  assert.match(modal, /data-rev-keep/);
+  assert.ok(!modal.includes('Sol Ring'), 'only the flagged scans');
+  // a new printing swaps the collection copy and clears the flag
+  const entry = a.state().recent[1];
+  assert.equal(a.call('changeScan', entry, { cardId: 'wilt-b' }), 'moved');
+  assert.ok(!('check' in entry));
+  assert.deepEqual(json(a.state().collection.filter((e) => e.cardId.startsWith('wilt')).map((e) => e.cardId)), ['wilt-b'], 'the old copy is swapped out');
+  assert.ok(a.element('#checkBtn').classList.contains('hidden'), 'nothing left to check');
+  // Keep clears it without changing anything else
+  a.call('addScanned', a.state().cards['wilt-a'], { check: true });
+  a.call('openScanReview', { checks: true });
+  const n = a.state().recent.length, coll = json(a.state().collection);
+  keep.onclick();
+  assert.ok(!a.state().recent.some((e) => e.check), 'Keep clears the flag');
+  assert.equal(a.state().recent.length, n, 'and keeps the scan');
+  assert.deepEqual(json(a.state().collection), coll, 'the collection is unchanged');
+});
+
+test('"I own it" adds the copies a deck needs to the collection, with Undo', () => {
+  const a = app();
+  a.call('cache', card());
+  const d = a.call('createDeck', 'Burn');
+  a.call('addTo', d.id, 'sol-ring', false, 2);
+  a.eval(`openDeckId = ${JSON.stringify(d.id)}`);
+  a.call('renderDeckDetail');
+  assert.match(a.element('#deckDetail').innerHTML, /data-own-fix/, 'not owned is a button');
+  assert.equal(a.call('ownDeckCard', d.id, 'sol-ring', false), 2);
+  assert.equal(a.call('ownedCount', 'sol-ring-oracle'), 2);
+  assert.ok(!a.element('#deckDetail').innerHTML.includes('data-own-fix'), 'the warning is gone');
+  assert.equal(a.call('ownDeckCard', d.id, 'sol-ring', false), 0, 'owned already: nothing added');
+  a.call('ownDeckCard', d.id, 'missing', false);
+  a.call('addTo', d.id, 'sol-ring', false, 1); // now short by one
+  assert.equal(a.call('ownDeckCard', d.id, 'sol-ring', false), 1, 'adds only the missing copies');
+  a.element('button').onclick(); // Undo
+  assert.equal(a.call('ownedCount', 'sol-ring-oracle'), 2);
+});
+
+test('"I own these" on the shopping list adds every missing copy, with Undo', () => {
+  const a = app();
+  a.call('cache', card());
+  a.call('cache', card('bolt', { name: 'Bolt', oracle_id: 'bolt-oracle' }));
+  const d = a.call('createDeck', 'Burn');
+  a.call('addTo', d.id, 'sol-ring', false, 1);
+  a.call('addTo', d.id, 'bolt', true, 3);
+  const deck = a.state().decks[0];
+  a.call('ownShoppingList', a.call('shoppingList', deck));
+  assert.deepEqual(json(a.call('shoppingList', deck)), [], 'nothing left to buy');
+  assert.equal(a.call('ownedCount', 'bolt-oracle'), 3);
+  a.element('button').onclick(); // Undo
+  assert.equal(a.state().collection.length, 0);
+});

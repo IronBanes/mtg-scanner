@@ -265,6 +265,12 @@ li.shop-total .meta .n, li.shop-total .meta .s { text-align: left; }
 .copy-row select { width: 100%; }
 .copy-row .copy-trade { display: flex; align-items: center; gap: 10px; }
 /* cards shared across decks: muted like .badge.trade; the warning color when your decks are short */
+/* Check printings (release 26): scans whose printing wasn't confirmed, and the deck's "not owned" fix */
+.badge.check { background: var(--panel2); color: var(--accent); border: 1px solid var(--accent); }
+.check-btn { width: 100%; margin-bottom: 8px; color: var(--accent); border-color: var(--accent); }
+/* a long name wraps rather than hiding the button off the end of the line */
+.cards .meta .n:has(.own-fix) { white-space: normal; }
+.badge.own-fix { background: var(--panel2); color: var(--accent); border: 1px solid var(--accent); font-family: inherit; cursor: pointer; }
 .badge.shared { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
 .badge.shared.short { background: var(--panel2); color: var(--bad); border: 1px solid var(--bad); }
 #cardDecks { margin: 0 0 8px; }
