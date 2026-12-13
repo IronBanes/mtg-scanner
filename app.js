@@ -1379,7 +1379,7 @@ function showResult(card, ocrText, check = false) {
     <img src="${esc(card.thumb)}" alt="" data-open="${esc(card.id)}">
     <div class="info">
       <h3>${esc(card.name)}</h3>
-      <div class="muted">${esc(card.set_name)} · #${esc(card.cn)} · ${esc(card.rarity)}</div>
+      <div class="muted">${setSym(card)}${esc(card.set_name)} · #${esc(card.cn)} · ${esc(card.rarity)}</div>
       <div class="price">${money(unitPrice(card, foil))}${foil ? ' <span class="badge foil">FOIL</span>' : ''}</div>
       ${ocrText && norm(ocrText) !== norm(frontName(card.name)) ? `<div class="muted">Read as “${esc(ocrText)}”</div>` : ''}
       ${check ? '<div class="warn">Printing not confirmed — check it</div>' : ''}
@@ -1408,6 +1408,17 @@ function manualEntry(prefill = '') {
   $('#manForm').onsubmit = (e) => { e.preventDefault(); go(inp.value); };
 }
 
+// ---------------------------------------------------------------- set symbols (release 27)
+const SYM_RARITIES = ['common', 'uncommon', 'rare', 'mythic'];
+/** A printing's set symbol in its rarity color: Scryfall's set SVG used as a CSS mask over the color, so it
+    shows as on the card. Promo sets Scryfall has no symbol for simply show nothing. '' without a set code. */
+function setSym(card) {
+  const code = String(card?.set || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!code) return '';
+  const r = SYM_RARITIES.includes(card.rarity) ? card.rarity : 'special';
+  return `<i class="set-sym r-${r}" style="--sym:url(https://svgs.scryfall.io/sets/${code}.svg)" title="${esc(card.set_name || code.toUpperCase())} · ${esc(card.rarity || '')}" aria-hidden="true"></i>`;
+}
+
 // ---------------------------------------------------------------- recent list
 function cardRow(entry, { qtyControls, extra = '', sub = '' } = /** @type {{ qtyControls?: boolean, extra?: string, sub?: string }} */ ({})) {
   const c = state.cards[entry.cardId];
@@ -1417,7 +1428,7 @@ function cardRow(entry, { qtyControls, extra = '', sub = '' } = /** @type {{ qty
     <img src="${esc(c.thumb)}" alt="" loading="lazy" data-open="${esc(c.id)}">
     <div class="meta" data-open="${esc(c.id)}">
       <div class="n">${esc(c.name)}${entry.foil ? '<span class="badge foil">FOIL</span>' : ''}${extra}</div>
-      <div class="s">${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${esc(c.set_name)}${sub}</div>
+      <div class="s">${setSym(c)}${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${esc(c.set_name)}${sub}</div>
     </div>
     ${qtyControls ? `<div class="qty"><button data-q="-1">−</button><b>${qty | 0}</b><button data-q="1">+</button></div>` : ''}
     <div class="p"><b>${money(unit * qty)}</b>${qty > 1 ? `<span>${money(unit)} ea</span>` : ''}${changeHtml(c, entry.foil)}</div>
@@ -1497,7 +1508,7 @@ function reviewRowHtml({ entry, i }) {
     <img src="${esc(c.thumb)}" alt="" loading="lazy">
     <div class="meta">
       <div class="n">${esc(c.name)}${foil ? '<span class="badge foil">FOIL</span>' : ''}${entry.check ? ' <span class="badge check">check</span>' : ''}</div>
-      <div class="s">${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${money(unitPrice(c, foil))}${dest}</div>
+      <div class="s">${setSym(c)}${esc(c.set.toUpperCase())} #${esc(c.cn)} · ${money(unitPrice(c, foil))}${dest}</div>
     </div>
     <div class="rev-actions">
       <button class="btn small ghost" data-rev-print data-i="${i}">Printing</button>
@@ -1520,20 +1531,41 @@ async function openReviewPrinting(entry) {
     if (my !== modalSeq) return;
   }
   showModal(`<h2>Change printing — ${esc(c.name)}</h2>
+    <div class="print-big"><img id="printBigImg" src="${esc(c.img)}" alt="">
+      <div class="muted" id="printBigCap">Now: ${printCaption(c)}</div>
+      <button class="btn primary small hidden" id="printUse">Use this printing</button></div>
+    <p class="muted print-hint">Tap a printing below to compare it with your card.</p>
+    <div class="print-thumbs" id="printThumbs"></div>
     <label class="field"><span>Printing <small class="muted" id="printCount"></small></span>
       <input type="search" id="printFilter" placeholder="Find: set name, code, number or year" autocomplete="off" enterkeyhint="search">
       <select id="printSel"><option value="${esc(c.id)}">${esc(c.set_name)} (${esc(c.set.toUpperCase())}) #${esc(c.cn)}</option></select></label>
     <button class="btn" style="margin-top:12px" id="revPrintBack">Back</button>`);
   $('#revPrintBack').onclick = () => openScanReview();
-  await wirePrintingPicker(c, ++modalSeq, {
-    onPick: (id) => {
-      if (id === entry.cardId && entry.check) { delete entry.check; save(); renderRecent(); toast('Kept this printing'); return openScanReview(); }
-      const r = changeScan(entry, { cardId: id });
-      const p = state.cards[id];
-      scanChangeToast(r, entry, `Changed to ${p ? `${p.set_name} (${p.set.toUpperCase()}) #${p.cn}` : 'another printing'}`);
-      openScanReview();
-    },
-  });
+  // a thumbnail only previews (big image + caption); "Use this printing" picks it, like the list does
+  $('#printThumbs').onclick = (e) => {
+    const b = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-pt]')), p = b && state.cards[b.dataset.pt];
+    if (!p) return;
+    $('#printBigImg').src = p.img || p.thumb;
+    $('#printBigCap').innerHTML = (p.id === entry.cardId ? 'Now: ' : '') + printCaption(p);
+    $('#printUse').dataset.id = p.id;
+    $('#printUse').classList.toggle('hidden', p.id === entry.cardId && !entry.check);
+    $('#printUse').textContent = p.id === entry.cardId ? 'Keep this printing' : 'Use this printing';
+    $$('#printThumbs [data-pt]').forEach((x) => x.classList.toggle('on', x === b));
+  };
+  const pick = (id) => {
+    if (id === entry.cardId && entry.check) { delete entry.check; save(); renderRecent(); toast('Kept this printing'); return openScanReview(); }
+    const r = changeScan(entry, { cardId: id });
+    const p = state.cards[id];
+    scanChangeToast(r, entry, `Changed to ${p ? `${p.set_name} (${p.set.toUpperCase()}) #${p.cn}` : 'another printing'}`);
+    openScanReview();
+  };
+  $('#printUse').onclick = () => { const id = $('#printUse').dataset.id; if (id) pick(id); };
+  await wirePrintingPicker(c, ++modalSeq, { onPick: pick });
+}
+/** "<symbol> Set name (SET) #12 · 2020 · $1.50" for the printing preview. */
+function printCaption(p) {
+  const pr = p.prices?.usd ? money(p.prices.usd) : p.prices?.usd_foil ? money(p.prices.usd_foil) + ' foil' : 'no price';
+  return `${setSym(p)}${esc(p.set_name)} (${esc(String(p.set || '').toUpperCase())}) #${esc(p.cn)} · ${pr}`;
 }
 /** The toast after a review change: what changed and where — or that the destination no longer had the
     copy, so only the recent entry moved. */
@@ -1815,6 +1847,14 @@ function renderPrintings(entry, currentId) {
     head = opt({ id: currentId }); // the shown printing isn't on a loaded page yet: keep it selected
   }
   sel.innerHTML = head + shown.map(opt).join('');
+  // the review picker's thumbnails: the first 60 shown (a filter narrows a long list, e.g. basic lands)
+  const thumbs = $('#printThumbs');
+  if (thumbs && typeof thumbs.onclick === 'function') {
+    thumbs.innerHTML = shown.slice(0, 60).map((p) => {
+      const s = state.cards[p.id]; if (!s) return '';
+      return `<button type="button" data-pt="${esc(s.id)}"${s.id === currentId ? ' class="current"' : ''}><img src="${esc(s.thumb)}" alt="" loading="lazy"><span>${setSym(s)}${esc(s.set.toUpperCase())} #${esc(s.cn)}</span></button>`;
+    }).join('') + (shown.length > 60 ? `<span class="muted more">+${shown.length - 60} more — use Find</span>` : '');
+  }
   const n = list.length, tail = loading ? ' — loading…' : entry.failed ? ' — couldn’t load them all' : '';
   const count = $('#printCount'); if (count) count.textContent = (q ? `${shown.length} of ${n}` : `${n} printing${n === 1 ? '' : 's'}`) + tail;
 }
