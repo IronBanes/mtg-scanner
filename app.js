@@ -2472,6 +2472,7 @@ function renderDeckDetail() {
       <button class="btn small" id="deckScan">Scan into deck</button>
       <button class="btn small" id="deckCsv">Export</button>
       <button class="btn small" id="deckText">Copy for Untap</button>
+      <button class="btn small" id="deckSend">Send to PC</button>
       <button class="btn small" id="deckShop">Shopping list</button>
       <button class="btn small ghost" id="deckImport">Import list</button>
       <button class="btn small ghost" id="deckRefresh">Refresh prices</button>
@@ -2521,6 +2522,7 @@ function renderDeckDetail() {
   $('#deckScan').onclick = () => { state.settings.dest = d.id; save(); renderDestSelect(); setView('scan'); };
   $('#deckCsv').onclick = () => openExport(d.name, d.cards.map((e) => ({ ...e })), { deck: true });
   $('#deckText').onclick = () => copyText(deckText(d), 'Deck list copied — paste it into Untap’s deck import');
+  $('#deckSend').onclick = () => sendDeckDialog(d);
   $('#deckShop').onclick = () => showShoppingList(d);
   $('#deckImport').onclick = () => importDialog(d.id);
   $('#deckRefresh').onclick = () => doRefresh(d.cards.map((e) => e.cardId));
@@ -2718,6 +2720,159 @@ function deckText(d) {
 async function copyText(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); }
   catch { showModal(`<h2>Copy this list</h2><textarea readonly>${esc(text)}</textarea>`); }
+}
+
+// ---------------------------------------------------------------- deck links (release 29)
+// A whole deck in a link: #deck=<base64url JSON>. The hash never reaches a server (GitHub Pages sees only
+// the page), so the link needs no account and nothing is stored anywhere but in the link itself.
+// Opened on another device it shows the list (Copy for Untap) and adds the deck there, or, when that
+// device already has it (same deck id), updates it: send a new link after changes and the PC catches up.
+const DECK_FORMATS = ['commander', 'standard', 'modern', 'pioneer', 'legacy', 'pauper', 'casual', 'limited'];
+const BOARD_KEYS = ['commander', 'main', 'side', 'maybe'];
+const b64url = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = (s) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A Scryfall id (UUID) in 22 characters instead of 36: links stay short enough for a 100-card deck. */
+function packId(id) {
+  const hex = id.replace(/-/g, '');
+  let bin = '';
+  for (let i = 0; i < 32; i += 2) bin += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+  return b64url(bin);
+}
+function unpackId(s) {
+  let bin;
+  try { bin = unb64url(s); } catch { return null; } // not base64
+  if (bin.length !== 16) return null;
+  const hex = [...bin].map((ch) => ch.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return UUID_RE.test(id) ? id : null;
+}
+const LINK_MAX_ENTRIES = 1000, LINK_MAX_QTY = 999; // what parseDeckLink accepts
+/** Why this deck can't go in a link ('' when it can): a link the other side would refuse, or one that left
+    cards out, would save a shorter deck there. Every card goes, cached here or not (the receiver fetches it). */
+function deckLinkProblem(d) {
+  if (d.cards.length > LINK_MAX_ENTRIES) return `This deck has more than ${LINK_MAX_ENTRIES} different cards — too many for a link.`;
+  const big = d.cards.find((e) => !(e.qty >= 1 && e.qty <= LINK_MAX_QTY));
+  if (big) return `${state.cards[big.cardId]?.name || 'A card'} has ${big.qty} copies — a link holds up to ${LINK_MAX_QTY} of one card.`;
+  if (d.cards.some((e) => !UUID_RE.test(e.cardId))) return 'This deck has a card without a Scryfall id, so it can’t go in a link.';
+  return '';
+}
+function deckLink(d) {
+  const c = d.cards.map((e) => {
+    const b = BOARD_KEYS.indexOf(e.board);
+    const r = [packId(e.cardId), e.qty, b < 0 ? 1 : b]; // no / unknown board: main, as the text export does
+    if (e.foil) r.push(1);
+    return r;
+  });
+  const json = JSON.stringify({ v: 1, id: d.id, n: d.name, f: d.format, c });
+  return location.origin + location.pathname + '#deck=' + b64url(unescape(encodeURIComponent(json))); // UTF-8: names can have any letter
+}
+/** The deck a link holds, checked field by field (a link is outside data), or null when it isn't one. */
+function parseDeckLink(hash) {
+  const m = /^#deck=([A-Za-z0-9_-]+)$/.exec(hash || '');
+  if (!m) return null;
+  let o;
+  try { o = JSON.parse(decodeURIComponent(escape(unb64url(m[1])))); } catch { return null; }
+  if (!o || o.v !== 1 || !Array.isArray(o.c) || o.c.length > LINK_MAX_ENTRIES) return null;
+  const cards = [];
+  for (const r of o.c) {
+    if (!Array.isArray(r)) return null;
+    const cardId = typeof r[0] === 'string' ? unpackId(r[0]) : null;
+    const qty = Math.round(Number(r[1]));
+    if (!cardId || !(qty >= 1 && qty <= LINK_MAX_QTY)) return null;
+    // only a real index picks a board ("length" or 9 would not): anything else is main
+    const board = Number.isInteger(r[2]) && r[2] >= 0 && r[2] < BOARD_KEYS.length ? BOARD_KEYS[r[2]] : 'main';
+    cards.push({ cardId, qty, board, foil: r[3] === 1 });
+  }
+  return {
+    id: typeof o.id === 'string' && /^[a-z0-9]{4,24}$/.test(o.id) ? o.id : null,
+    name: String(o.n || 'Shared deck').trim().slice(0, 100) || 'Shared deck',
+    format: DECK_FORMATS.includes(o.f) ? o.f : 'commander',
+    cards,
+  };
+}
+/** The share sheet with this text / link, or a copy when the device has none (most PCs). */
+async function shareOut(data, copied) {
+  if (navigator.share) {
+    try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copyText(data.url || data.text, copied);
+}
+function sendDeckDialog(d) {
+  const problem = deckLinkProblem(d);
+  if (problem) {
+    showModal(`<h2>Send “${esc(d.name)}” to your PC</h2><p class="warn">${esc(problem)}</p>
+      <div class="stack"><button class="btn primary big" id="sendText">Share list (text for Untap)</button></div>`);
+    $('#sendText').onclick = () => shareOut({ title: d.name, text: deckText(d) }, 'Deck list copied — paste it into Untap’s deck import');
+    return;
+  }
+  showModal(`<h2>Send “${esc(d.name)}” to your PC</h2>
+    <p class="muted">Send it to yourself (email, Discord, Notes…). The <b>link</b> opens this app on the PC with the deck ready to copy into Untap, and adds it there; send a new link after changes and the PC's copy updates.</p>
+    <div class="stack">
+      <button class="btn primary big" id="sendLink">Share deck link</button>
+      <button class="btn" id="sendText">Share list (text for Untap)</button>
+      <button class="btn ghost" id="sendCopyLink">Copy link</button>
+    </div>`);
+  const url = deckLink(d);
+  $('#sendLink').onclick = () => shareOut({ title: d.name, url }, 'Deck link copied');
+  $('#sendText').onclick = () => shareOut({ title: d.name, text: deckText(d) }, 'Deck list copied — paste it into Untap’s deck import');
+  $('#sendCopyLink').onclick = () => copyText(url, 'Deck link copied');
+}
+/** A deck link was opened: load its cards, then show it with Copy for Untap and Add / Update. */
+async function openDeckLink(hash) {
+  const link = parseDeckLink(hash);
+  if (!link) return false;
+  history.replaceState(null, '', location.pathname + location.search); // a reload doesn't open it again
+  const my = ++modalSeq;
+  showModal(`<h2>${esc(link.name)}</h2><p class="muted">Loading ${link.cards.length} cards…</p>`);
+  const need = [...new Set(link.cards.map((e) => e.cardId))].filter((id) => !state.cards[id]);
+  try {
+    for (let i = 0; i < need.length; i += 75) {
+      const r = await sf('/cards/collection', { method: 'POST', body: JSON.stringify({ identifiers: need.slice(i, i + 75).map((id) => ({ id })) }) });
+      r.data.forEach(cache);
+    }
+  } catch {
+    if (my === modalSeq) showModal(`<h2>${esc(link.name)}</h2><p class="warn">Couldn't load the cards — check the connection, then open the link again.</p>`);
+    return true;
+  }
+  if (my !== modalSeq) return true; // closed while loading
+  const cards = link.cards.filter((e) => state.cards[e.cardId]);
+  const lost = link.cards.length - cards.length;
+  const have = link.id && state.decks.find((x) => x.id === link.id);
+  const n = cards.filter((e) => e.board !== 'maybe').reduce((s, e) => s + e.qty, 0);
+  const shown = { name: link.name, cards };
+  showModal(`<h2>${esc(link.name)}</h2>
+    <p class="muted">${n} cards · ${esc(link.format)}${lost ? ` · <span class="warn">${lost} card${lost === 1 ? '' : 's'} not found</span>` : ''}</p>
+    <div class="stack">
+      <button class="btn primary big" id="linkCopy">Copy for Untap</button>
+      ${lost ? '' : `<button class="btn" id="linkSave">${have ? `Update “${esc(have.name)}” on this device` : 'Add deck to this device'}</button>`}
+    </div>
+    ${lost ? '<p class="muted">Some cards couldn’t be found, so the deck isn’t saved here (it would be missing them). You can still copy the rest.</p>'
+      : have ? '<p class="muted">Updating replaces this device’s copy of the deck with the one in the link (you can Undo).</p>' : ''}`);
+  $('#linkCopy').onclick = () => copyText(deckText(shown), 'Deck list copied — paste it into Untap’s deck import');
+  if (!lost) $('#linkSave').onclick = () => { saveLinkedDeck(link, cards); hideModal(); };
+  return true;
+}
+/** Add the linked deck, or replace this device's copy of it (same id). Undo puts back what was there. */
+function saveLinkedDeck(link, cards) {
+  const now = Date.now();
+  const d = link.id && state.decks.find((x) => x.id === link.id);
+  // entries keep their place in the link; one this device already had keeps its own added time
+  const entries = (old) => cards.map((e, i) => {
+    const was = old.find((x) => x.cardId === e.cardId && !!x.foil === e.foil && x.board === e.board);
+    return { cardId: e.cardId, foil: e.foil, qty: e.qty, board: e.board, added: was?.added || now - (cards.length - i) };
+  });
+  if (d) {
+    const before = { name: d.name, format: d.format, cards: d.cards };
+    Object.assign(d, { name: link.name, format: link.format, cards: entries(d.cards) });
+    save(); openDeckId = d.id; setView('decks'); renderAll();
+    toast(`Updated ${d.name}`, 'Undo', () => { Object.assign(d, before); save(); renderAll(); });
+    return d;
+  }
+  const nd = { id: link.id && !state.decks.some((x) => x.id === link.id) ? link.id : uid(), name: link.name, format: link.format, created: now, cards: entries([]) };
+  state.decks.push(nd); save(); openDeckId = nd.id; setView('decks'); renderAll();
+  toast(`Added ${nd.name}`, 'Undo', () => { state.decks = state.decks.filter((x) => x !== nd); if (openDeckId === nd.id) openDeckId = null; save(); renderAll(); });
+  return nd;
 }
 
 function importDialog(dest) {
@@ -3284,6 +3439,10 @@ function init() {
   const used = new Set([...state.collection, ...state.decks.flatMap((d) => d.cards)].map((e) => e.cardId));
   const todo = stale.filter((id) => used.has(id));
   if (todo.length && navigator.onLine) refreshPrices(todo).then(renderAll).catch(() => {});
+
+  // a deck link (#deck=…): opened in a new tab, or pasted into this one while it's open
+  openDeckLink(location.hash);
+  window.addEventListener('hashchange', () => openDeckLink(location.hash));
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // every open copy of the app reloads when a new release takes over, not just the one that tapped Reload

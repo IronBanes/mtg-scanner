@@ -4295,3 +4295,150 @@ test('review (phone): a new popup starts scrolled to its top, under the close bu
   assert.equal(a.element('#modalBody').scrollTop, 0);
   assert.ok(!a.element('#modal').classList.contains('hidden'));
 });
+
+// ---- deck links (release 29): a deck in a link, to open on the PC
+const SOL = '0afa0e33-4804-4b00-b625-c2d6b61090fc', BOLT = 'e3285e6b-3e79-4d7c-bf96-d920f973b122';
+const linkRoute = (log = []) => (url, body) => {
+  if (url.pathname !== '/cards/collection') return failure(404);
+  log.push(body.identifiers.length);
+  return ok({ data: body.identifiers.map(({ id }) => card(id, id === BOLT ? { name: 'Lightning Bolt', oracle_id: 'bolt' } : { name: 'Sol Ring' })) });
+};
+const phoneDeck = () => saved({
+  cards: { [SOL]: card(SOL), [BOLT]: card(BOLT, { name: 'Lightning Bolt', oracle_id: 'bolt' }) },
+  decks: [{ id: 'phonedeck1', name: 'Codie ✦ Vociferous', format: 'commander', created: 1, cards: [
+    { cardId: SOL, foil: false, qty: 1, board: 'commander', added: 1 },
+    { cardId: BOLT, foil: true, qty: 4, board: 'main', added: 2 },
+    { cardId: SOL, foil: false, qty: 2, board: 'side', added: 3 },
+  ] }],
+});
+const linkOf = (raw) => { const a = app({ raw: JSON.stringify(raw) }); return a.call('deckLink', a.state().decks[0]); };
+
+test('deck link: the deck round-trips through the link (ids packed, names with any letter, foil, boards)', () => {
+  const url = linkOf(phoneDeck());
+  assert.match(url, /^https:\/\/ironbanes\.github\.io\/mtg-scanner\/#deck=[A-Za-z0-9_-]+$/);
+  const a = app();
+  const d = json(a.call('parseDeckLink', url.slice(url.indexOf('#'))));
+  assert.deepEqual(d, { id: 'phonedeck1', name: 'Codie ✦ Vociferous', format: 'commander', cards: [
+    { cardId: SOL, qty: 1, board: 'commander', foil: false },
+    { cardId: BOLT, qty: 4, board: 'main', foil: true },
+    { cardId: SOL, qty: 2, board: 'side', foil: false },
+  ] });
+});
+
+test('deck link: a 100-card deck stays a link of a few KB', () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `${String(i).padStart(8, '0')}-4804-4b00-b625-c2d6b61090fc`);
+  const raw = saved({ cards: Object.fromEntries(ids.map((id) => [id, card(id)])),
+    decks: [{ id: 'big1', name: 'Big', format: 'commander', created: 1, cards: ids.map((cardId) => ({ cardId, foil: false, qty: 1, board: 'main', added: 1 })) }] });
+  assert.ok(linkOf(raw).length < 4500);
+});
+
+test('deck link: anything that is not a valid deck link opens nothing', () => {
+  const a = app();
+  const enc = (o) => '#deck=' + Buffer.from(JSON.stringify(o)).toString('base64url');
+  const good = Buffer.from(SOL.replace(/-/g, ''), 'hex').toString('base64url');
+  for (const h of ['', '#deck=', '#deck=%%%', '#deck=bm90IGpzb24', '#other=1', enc({ v: 2, c: [] }),
+    enc({ v: 1, c: [['short', 1, 1]] }), enc({ v: 1, c: [[good, 0, 1]] }), enc({ v: 1, c: [[good, 1e6, 1]] }), enc({ v: 1, c: 'x' })]) {
+    assert.equal(a.call('parseDeckLink', h), null, h);
+  }
+  // odd fields fall back instead of failing: unknown format / board, a bad id, a too-long name
+  const d = json(a.call('parseDeckLink', enc({ v: 1, id: '../x', n: 'x'.repeat(300), f: 'nope', c: [[good, 2, 9]] })));
+  assert.deepEqual(d, { id: null, name: 'x'.repeat(100), format: 'commander', cards: [{ cardId: SOL, qty: 2, board: 'main', foil: false }] });
+});
+
+test('deck link on the PC: loads the cards, Copy for Untap, then adds the deck with the phone’s id (Undo removes it)', async () => {
+  const url = linkOf(phoneDeck());
+  const log = [];
+  const a = app({ route: linkRoute(log) });
+  assert.equal(await a.call('openDeckLink', url.slice(url.indexOf('#'))), true);
+  assert.deepEqual(log, [2]); // the two distinct cards, in one request
+  assert.match(a.element('#modalBody').innerHTML, /7 cards · commander/);
+  assert.match(a.element('#modalBody').innerHTML, /Add deck to this device/);
+  assert.equal(a.call('deckText', { cards: a.call('parseDeckLink', url.slice(url.indexOf('#'))).cards }),
+    '1 Sol Ring\n4 Lightning Bolt\n\nSideboard\n2 Sol Ring');
+  a.element('#linkSave').onclick();
+  const d = a.state().decks[0];
+  assert.equal(d.id, 'phonedeck1');
+  assert.equal(d.name, 'Codie ✦ Vociferous');
+  assert.deepEqual(untimed(d.cards), [
+    { cardId: SOL, foil: false, qty: 1, board: 'commander' },
+    { cardId: BOLT, foil: true, qty: 4, board: 'main' },
+    { cardId: SOL, foil: false, qty: 2, board: 'side' },
+  ]);
+  a.element('button').onclick(); // Undo
+  assert.equal(a.state().decks.length, 0);
+});
+
+test('deck link on the PC: a deck it already has is updated in place, and Undo puts the old list back', async () => {
+  const raw = phoneDeck();
+  const pc = app({ raw: JSON.stringify(raw), route: linkRoute() });
+  // the phone changed the deck: 3 bolts now, the sideboard is gone, and it was renamed
+  raw.decks[0].name = 'Codie v2';
+  raw.decks[0].cards = [raw.decks[0].cards[0], { ...raw.decks[0].cards[1], qty: 3 }];
+  const url = linkOf(raw);
+  await pc.call('openDeckLink', url.slice(url.indexOf('#')));
+  assert.match(pc.element('#modalBody').innerHTML, /Update “Codie ✦ Vociferous” on this device/);
+  pc.element('#linkSave').onclick();
+  const d = pc.state().decks[0];
+  assert.equal(pc.state().decks.length, 1);
+  assert.equal(d.name, 'Codie v2');
+  assert.deepEqual(json(d.cards), [
+    { cardId: SOL, foil: false, qty: 1, board: 'commander', added: 1 }, // kept their added times
+    { cardId: BOLT, foil: true, qty: 3, board: 'main', added: 2 },
+  ]);
+  pc.element('button').onclick(); // Undo
+  assert.equal(pc.state().decks[0].name, 'Codie ✦ Vociferous');
+  assert.equal(pc.state().decks[0].cards.length, 3);
+});
+
+test('deck link on the PC: no connection says so and saves nothing', async () => {
+  const url = linkOf(phoneDeck());
+  const a = app({ route: () => { throw new TypeError('offline'); } });
+  await a.call('openDeckLink', url.slice(url.indexOf('#')));
+  assert.match(a.element('#modalBody').innerHTML, /Couldn't load the cards/);
+  assert.equal(a.state().decks.length, 0);
+});
+
+test('deck link: Send to PC copies the link when the device has no share sheet', async () => {
+  const a = app({ raw: JSON.stringify(phoneDeck()) });
+  a.call('sendDeckDialog', a.state().decks[0]);
+  await a.element('#sendCopyLink').onclick();
+  // the harness has no clipboard: the copy falls back to a box showing the link
+  assert.match(a.element('#modalBody').innerHTML, /#deck=/);
+});
+
+test('review (CodeRabbit): every card goes in the link, cached or not; a boardless card is main, not commander', () => {
+  const raw = phoneDeck();
+  delete raw.cards[BOLT]; // restored from a backup without its card data
+  delete raw.decks[0].cards[2].board;
+  const a = app();
+  const d = json(a.call('parseDeckLink', linkOf(raw).replace(/^[^#]*/, '')));
+  assert.deepEqual(d.cards.map((e) => [e.cardId, e.board]), [[SOL, 'commander'], [BOLT, 'main'], [SOL, 'main']]);
+});
+
+test('review (CodeRabbit): only a real board index picks a board ("length" and 9 are main)', () => {
+  const a = app();
+  const good = Buffer.from(SOL.replace(/-/g, ''), 'hex').toString('base64url');
+  const enc = (o) => '#deck=' + Buffer.from(JSON.stringify(o)).toString('base64url');
+  const d = json(a.call('parseDeckLink', enc({ v: 1, c: [[good, 1, 'length'], [good, 1, 9], [good, 1, 1.5], [good, 1, 2]] })));
+  assert.deepEqual(d.cards.map((e) => e.board), ['main', 'main', 'main', 'side']);
+});
+
+test('review (CodeRabbit): a deck a link can’t hold says why instead of sending a link the PC would refuse', () => {
+  const raw = phoneDeck();
+  raw.decks[0].cards[1].qty = 1000;
+  const a = app({ raw: JSON.stringify(raw) });
+  a.call('sendDeckDialog', a.state().decks[0]);
+  assert.match(a.element('#modalBody').innerHTML, /Lightning Bolt has 1000 copies — a link holds up to 999/);
+  assert.doesNotMatch(a.element('#modalBody').innerHTML, /sendLink/);
+});
+
+test('review (CodeRabbit): a link with cards Scryfall didn’t return can be copied but not saved over the deck', async () => {
+  const url = linkOf(phoneDeck());
+  const pc = app({ raw: JSON.stringify(phoneDeck()), route: (u, body) => ok({ data: [] }) });
+  pc.state().cards = {}; // nothing cached: every card is fetched, and none come back
+  await pc.call('openDeckLink', url.slice(url.indexOf('#')));
+  const html = pc.element('#modalBody').innerHTML;
+  assert.match(html, /cards not found/);
+  assert.doesNotMatch(html, /linkSave/);
+  assert.equal(pc.state().decks[0].cards.length, 3);
+});
