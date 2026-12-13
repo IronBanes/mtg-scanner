@@ -4215,3 +4215,75 @@ test('"I own these" on the shopping list adds every missing copy, with Undo', ()
   a.element('button').onclick(); // Undo
   assert.equal(a.state().collection.length, 0);
 });
+
+// ---------------------------------------------------------------- set symbols and printing preview (release 27)
+test('setSym draws the set symbol in its rarity color, safely, and rows show it', () => {
+  const a = app();
+  const html = a.call('setSym', { set: 'znr', set_name: 'Zendikar Rising', rarity: 'rare' });
+  assert.match(html, /class="set-sym r-rare"/);
+  assert.match(html, /--sym:url\(https:\/\/svgs\.scryfall\.io\/sets\/znr\.svg\)/);
+  assert.match(a.call('setSym', { set: 'sld', rarity: 'bonus' }), /r-special/, 'other rarities get the special color');
+  assert.match(a.call('setSym', { set: 'x"y)<z', rarity: 'common' }), /sets\/xyz\.svg/, 'only letters and digits reach the URL');
+  assert.equal(a.call('setSym', { rarity: 'rare' }), '', 'no set code, no symbol');
+  a.call('cache', card());
+  a.call('addTo', 'collection', 'sol-ring', false, 1);
+  a.call('renderCollection');
+  assert.match(a.element('#collList').innerHTML, /<div class="s"><i class="set-sym r-uncommon" style="--sym:url\(https:\/\/svgs\.scryfall\.io\/sets\/c21\.svg\)"/);
+});
+
+test('the review picker previews a printing from its thumbnail before anything changes', async () => {
+  const btn = { dataset: { i: '0' } };
+  const a = app({
+    all: { '[data-rev-print]': [btn], '[data-rev-foil]': [], '[data-rev-remove]': [], '[data-rev-keep]': [], '#printThumbs [data-pt]': [] },
+    route: (url) => (url.pathname === '/cards/sol-ring'
+      ? ok(card('sol-ring', { prints_search_uri: 'https://api.scryfall.com/cards/search?q=sol&unique=prints&page=1' }))
+      : url.pathname === '/cards/search' ? ok({ data: [card('sol-ring'), otherPrinting()], has_more: false }) : failure(404)),
+  });
+  a.call('cache', card());
+  a.state().settings.dest = 'collection';
+  a.call('addScanned', a.state().cards['sol-ring'], { check: true });
+  a.call('openScanReview', { checks: true });
+  await btn.onclick();
+  const modal = a.element('#modalBody').innerHTML;
+  assert.match(modal, /id="printBigImg"/, 'a big preview of the scanned printing');
+  assert.match(modal, /Now: <i class="set-sym/);
+  const thumbs = a.element('#printThumbs').innerHTML;
+  assert.match(thumbs, /data-pt="sol-ring" class="current"/);
+  assert.match(thumbs, /data-pt="sol-cmm"><img/);
+  assert.match(thumbs, /CMM #1080/);
+  // tapping a thumbnail previews it; nothing changes yet
+  a.element('#printUse').dataset = {}; // the fake DOM's elements have no dataset of their own
+  const thumb = { dataset: { pt: 'sol-cmm' } };
+  a.element('#printThumbs').onclick({ target: { closest: () => thumb } });
+  assert.match(a.element('#printBigCap').innerHTML, /Commander Masters \(CMM\) #1080/);
+  assert.ok(!a.element('#printUse').classList.contains('hidden'));
+  assert.equal(a.element('#printUse').textContent, 'Use this printing');
+  assert.equal(a.state().recent[0].cardId, 'sol-ring', 'a preview changes nothing');
+  // "Use this printing" swaps the copy and clears the check
+  a.element('#printUse').onclick();
+  assert.equal(a.state().recent[0].cardId, 'sol-cmm');
+  assert.ok(!('check' in a.state().recent[0]));
+  assert.deepEqual(json(a.state().collection.map((e) => e.cardId)), ['sol-cmm']);
+  // previewing the scan's own printing offers Keep while it's flagged
+  a.call('addScanned', a.state().cards['sol-ring'], { check: true });
+  a.call('openScanReview', { checks: true });
+  await btn.onclick();
+  a.element('#printThumbs').onclick({ target: { closest: () => ({ dataset: { pt: 'sol-ring' } }) } });
+  assert.equal(a.element('#printUse').textContent, 'Keep this printing');
+  a.element('#printUse').onclick();
+  assert.ok(!a.state().recent.some((e) => e.check), 'kept');
+});
+
+test('review (CodeRabbit): the preview shows an etched-only price and keeps its highlight through a redraw', () => {
+  const a = app();
+  assert.match(a.call('printCaption', { set: 'cmm', set_name: 'Commander Masters', cn: '1', prices: { usd: null, usd_foil: null, usd_etched: '3.75' } }),
+    /\$3\.75 etched/);
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  a.element('#printThumbs').onclick = () => {}; // the review picker is open
+  a.element('#printUse').dataset = { id: 'sol-cmm' }; // previewing Commander Masters
+  a.call('renderPrintings', { list: [{ id: 'sol-ring' }, { id: 'sol-cmm' }], done: false, failed: false }, 'sol-ring');
+  const html = a.element('#printThumbs').innerHTML;
+  assert.match(html, /data-pt="sol-ring" class="current"/);
+  assert.match(html, /data-pt="sol-cmm" class="on"/, 'the previewed thumbnail is still highlighted');
+});

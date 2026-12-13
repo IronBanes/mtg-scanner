@@ -244,6 +244,26 @@ li.shop-total .meta .n, li.shop-total .meta .s { text-align: left; }
 }
 .sheet .close { position: absolute; right: 8px; top: 8px; }
 .sheet h2 { margin: 0 32px 6px 0; font-size: 19px; }
+/* set symbols (release 27): Scryfall's set SVG as a mask over the rarity color */
+.set-sym { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.22em; margin-right: 4px; background: currentColor;
+  -webkit-mask: var(--sym) center / contain no-repeat; mask: var(--sym) center / contain no-repeat; }
+.set-sym.r-common { color: #d4d6dc; }
+.set-sym.r-uncommon { color: #9fc3db; }
+.set-sym.r-rare { color: #e2b552; }
+.set-sym.r-mythic { color: #f0702c; }
+.set-sym.r-special { color: #b58ce8; }
+/* the review printing picker: a big preview and a strip of printings to compare */
+.print-big { text-align: center; }
+.print-big img { width: 100%; max-width: 240px; aspect-ratio: 63 / 88; object-fit: cover; display: block; margin: 0 auto 6px; border-radius: 10px; background: var(--panel2); }
+.print-big .btn { margin-top: 6px; }
+.print-hint { margin: 10px 0 0; font-size: 13px; }
+.print-thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 10px; -webkit-overflow-scrolling: touch; }
+.print-thumbs button { flex: none; width: 86px; background: none; border: 2px solid transparent; border-radius: 8px; padding: 3px; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.print-thumbs button.current { border-color: var(--line); }
+.print-thumbs button.on { border-color: var(--accent); }
+.print-thumbs img { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 5px; display: block; background: var(--panel2); }
+.print-thumbs span { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.print-thumbs .more { align-self: center; flex: none; padding: 0 8px; font-size: 12px; }
 .detail-img { width: 100%; max-width: 300px; display: block; margin: 0 auto 10px; border-radius: 12px; }
 .oracle { white-space: pre-wrap; background: var(--panel); border-radius: 10px; padding: 10px; font-size: 14px; }
 .prices { display: flex; gap: 8px; margin: 8px 0; }
