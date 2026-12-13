@@ -4405,3 +4405,40 @@ test('deck link: Send to PC copies the link when the device has no share sheet',
   // the harness has no clipboard: the copy falls back to a box showing the link
   assert.match(a.element('#modalBody').innerHTML, /#deck=/);
 });
+
+test('review (CodeRabbit): every card goes in the link, cached or not; a boardless card is main, not commander', () => {
+  const raw = phoneDeck();
+  delete raw.cards[BOLT]; // restored from a backup without its card data
+  delete raw.decks[0].cards[2].board;
+  const a = app();
+  const d = json(a.call('parseDeckLink', linkOf(raw).replace(/^[^#]*/, '')));
+  assert.deepEqual(d.cards.map((e) => [e.cardId, e.board]), [[SOL, 'commander'], [BOLT, 'main'], [SOL, 'main']]);
+});
+
+test('review (CodeRabbit): only a real board index picks a board ("length" and 9 are main)', () => {
+  const a = app();
+  const good = Buffer.from(SOL.replace(/-/g, ''), 'hex').toString('base64url');
+  const enc = (o) => '#deck=' + Buffer.from(JSON.stringify(o)).toString('base64url');
+  const d = json(a.call('parseDeckLink', enc({ v: 1, c: [[good, 1, 'length'], [good, 1, 9], [good, 1, 1.5], [good, 1, 2]] })));
+  assert.deepEqual(d.cards.map((e) => e.board), ['main', 'main', 'main', 'side']);
+});
+
+test('review (CodeRabbit): a deck a link can’t hold says why instead of sending a link the PC would refuse', () => {
+  const raw = phoneDeck();
+  raw.decks[0].cards[1].qty = 1000;
+  const a = app({ raw: JSON.stringify(raw) });
+  a.call('sendDeckDialog', a.state().decks[0]);
+  assert.match(a.element('#modalBody').innerHTML, /Lightning Bolt has 1000 copies — a link holds up to 999/);
+  assert.doesNotMatch(a.element('#modalBody').innerHTML, /sendLink/);
+});
+
+test('review (CodeRabbit): a link with cards Scryfall didn’t return can be copied but not saved over the deck', async () => {
+  const url = linkOf(phoneDeck());
+  const pc = app({ raw: JSON.stringify(phoneDeck()), route: (u, body) => ok({ data: [] }) });
+  pc.state().cards = {}; // nothing cached: every card is fetched, and none come back
+  await pc.call('openDeckLink', url.slice(url.indexOf('#')));
+  const html = pc.element('#modalBody').innerHTML;
+  assert.match(html, /cards not found/);
+  assert.doesNotMatch(html, /linkSave/);
+  assert.equal(pc.state().decks[0].cards.length, 3);
+});
