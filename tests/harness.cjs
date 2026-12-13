@@ -17,7 +17,7 @@ const card = (id = 'sol-ring', overrides = {}) => ({
 });
 
 // `pixels(w, h)` lets a test supply the RGBA data a canvas's getImageData returns (default: all zeros)
-function app({ raw, route, ocr = [], confirm = () => true, offlineStorage = false, mediaDevices, insights = false, all = {}, pixels } = {}) {
+function app({ raw, route, ocr = [], confirm = () => true, offlineStorage = false, mediaDevices, insights = false, all = {}, pixels, hash = '' } = {}) {
   const stored = new Map(raw === undefined ? [] : [[storageKey, raw]]);
   const requests = [], timers = new Map(), elements = new Map();
   let nextTimer = 0, tick = 0, reloads = 0;
@@ -49,8 +49,11 @@ function app({ raw, route, ocr = [], confirm = () => true, offlineStorage = fals
     },
   };
   const context = createContext({
-    console: { warn() {} }, crypto: globalThis.crypto, navigator: { mediaDevices }, window: { Tesseract }, Tesseract, confirm,
-    location: { reload: () => { reloads++; } },
+    console: { warn() {} }, crypto: globalThis.crypto, navigator: { mediaDevices }, window: { Tesseract, addEventListener() {}, scrollTo() {} }, Tesseract, confirm,
+    // `hash` opens the app on a link (a deck link: #deck=…); replaceState clears it like the browser would
+    location: { reload: () => { reloads++; }, origin: 'https://ironbanes.github.io', pathname: '/mtg-scanner/', search: '', hash },
+    history: { replaceState() { context.location.hash = ''; } },
+    btoa, atob,
     // Advance enough between calls to keep Scryfall's request pacing from needing real timers.
     Date: class extends Date { static now() { return Date.UTC(2026, 0, 1) + (tick += 1000); } },
     document: {
