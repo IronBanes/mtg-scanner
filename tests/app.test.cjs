@@ -4287,3 +4287,11 @@ test('review (CodeRabbit): the preview shows an etched-only price and keeps its 
   assert.match(html, /data-pt="sol-ring" class="current"/);
   assert.match(html, /data-pt="sol-cmm" class="on"/, 'the previewed thumbnail is still highlighted');
 });
+
+test('review (phone): a new popup starts scrolled to its top, under the close button', () => {
+  const a = app();
+  a.element('#modalBody').scrollTop = 900; // the last popup was scrolled down
+  a.call('showModal', '<h2>Next</h2>');
+  assert.equal(a.element('#modalBody').scrollTop, 0);
+  assert.ok(!a.element('#modal').classList.contains('hidden'));
+});

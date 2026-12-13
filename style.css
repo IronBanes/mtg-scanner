@@ -237,13 +237,17 @@ li.shop-total .meta .n, li.shop-total .meta .s { text-align: left; }
 
 /* modal */
 .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
+/* The sheet stays below the notch / status bar (taps there go to the phone, not the page), and only its
+   content scrolls: the close button stays put at the top, however far a tall card popup is scrolled. */
 .sheet {
-  position: relative; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto;
+  position: relative; width: 100%; max-width: 640px;
+  max-height: calc(100vh - var(--safe-t) - 24px); max-height: calc(100dvh - var(--safe-t) - 24px);
+  display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg); border: 1px solid var(--line); border-radius: 18px 18px 0 0;
-  padding: 18px 16px calc(18px + var(--safe-b));
 }
-.sheet .close { position: absolute; right: 8px; top: 8px; }
-.sheet h2 { margin: 0 32px 6px 0; font-size: 19px; }
+#modalBody { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 18px 16px calc(18px + var(--safe-b)); }
+.sheet .close { position: absolute; right: 6px; top: 6px; z-index: 2; width: 44px; height: 44px; background: var(--bg); border-radius: 999px; }
+.sheet h2 { margin: 0 44px 6px 0; font-size: 19px; } /* clear of the 44px close button */
 /* set symbols (release 27): Scryfall's set SVG as a mask over the rarity color */
 .set-sym { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.22em; margin-right: 4px; background: currentColor;
   -webkit-mask: var(--sym) center / contain no-repeat; mask: var(--sym) center / contain no-repeat; }

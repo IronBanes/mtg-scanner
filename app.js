@@ -3135,7 +3135,11 @@ function validateBackup(d) {
 }
 
 // ---------------------------------------------------------------- modal & views
-function showModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function showModal(html) {
+  const body = $('#modalBody');
+  body.innerHTML = html; body.scrollTop = 0; // a new screen starts at its top, under the close button
+  $('#modal').classList.remove('hidden');
+}
 let modalSeq = 0;
 function hideModal() { modalSeq++; $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; }
 const TITLES = { scan: 'Scan', search: 'Search', collection: 'Collection', decks: 'Decks' };
@@ -3207,6 +3211,8 @@ function init() {
   $('#settingsBtn').onclick = openSettings;
   $('#modalClose').onclick = hideModal;
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') hideModal(); });
+  // Escape closes it too (a keyboard, or iOS's hardware keyboard)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) hideModal(); });
 
   $('#destSelect').onchange = (e) => handleNewDeckOption(e.target, (id) => { state.settings.dest = id || 'none'; save(); renderDestSelect(); });
   $$('.seg-btn').forEach((b) => (b.onclick = () => setScanMode(b.dataset.mode === 'multi')));
