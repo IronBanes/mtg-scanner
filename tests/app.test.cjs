@@ -4442,3 +4442,35 @@ test('review (CodeRabbit): a link with cards Scryfall didn’t return can be cop
   assert.doesNotMatch(html, /linkSave/);
   assert.equal(pc.state().decks[0].cards.length, 3);
 });
+
+// ---- hover preview (release 30)
+test('hover preview: the big image comes from saved cards, then the search results', () => {
+  const a = app({ raw: JSON.stringify(phoneDeck()) });
+  a.state().cards[SOL].img = 'https://img/sol-normal.jpg';
+  assert.equal(a.call('hoverImgOf', SOL), 'https://img/sol-normal.jpg');
+  a.eval("searchCards = [{ id: 'found', img: 'https://img/found.jpg' }]");
+  assert.equal(a.call('hoverImgOf', 'found'), 'https://img/found.jpg');
+  assert.equal(a.call('hoverImgOf', 'nope'), '');
+});
+
+test('hover preview: right of the pointer, left of it near the right edge, always inside the window', () => {
+  const a = app();
+  assert.deepEqual(json(a.call('hoverPos', 100, 400, 1280, 800)), { left: 124, top: 219 });
+  assert.deepEqual(json(a.call('hoverPos', 1200, 400, 1280, 800)), { left: 916, top: 219 });
+  assert.deepEqual(json(a.call('hoverPos', 100, 10, 1280, 800)).top, 8); // not above the top
+  assert.deepEqual(json(a.call('hoverPos', 100, 790, 1280, 800)).top, 800 - 362 - 8); // not below the bottom
+});
+
+test('share: a share sheet that refuses says why and offers Copy and another try (not a silent copy)', async () => {
+  const a = app({ raw: JSON.stringify(phoneDeck()) });
+  const shared = [];
+  a.eval('navigator').share = async (data) => { shared.push(data); if (shared.length === 1) throw Object.assign(new Error('Share failed'), { name: 'NotAllowedError' }); };
+  a.call('sendDeckDialog', a.state().decks[0]);
+  await a.element('#sendLink').onclick();
+  const html = a.element('#modalBody').innerHTML;
+  assert.match(html, /The share menu didn't open/);
+  assert.match(html, /NotAllowedError/);
+  assert.match(html, /#deck=/);
+  await a.element('#shareRetry').onclick();
+  assert.match(shared[1].text, /#deck=/); // the retry sends the link as plain text
+});
