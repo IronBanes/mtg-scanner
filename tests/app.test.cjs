@@ -4273,3 +4273,17 @@ test('the review picker previews a printing from its thumbnail before anything c
   a.element('#printUse').onclick();
   assert.ok(!a.state().recent.some((e) => e.check), 'kept');
 });
+
+test('review (CodeRabbit): the preview shows an etched-only price and keeps its highlight through a redraw', () => {
+  const a = app();
+  assert.match(a.call('printCaption', { set: 'cmm', set_name: 'Commander Masters', cn: '1', prices: { usd: null, usd_foil: null, usd_etched: '3.75' } }),
+    /\$3\.75 etched/);
+  a.call('cache', card());
+  a.call('cache', otherPrinting());
+  a.element('#printThumbs').onclick = () => {}; // the review picker is open
+  a.element('#printUse').dataset = { id: 'sol-cmm' }; // previewing Commander Masters
+  a.call('renderPrintings', { list: [{ id: 'sol-ring' }, { id: 'sol-cmm' }], done: false, failed: false }, 'sol-ring');
+  const html = a.element('#printThumbs').innerHTML;
+  assert.match(html, /data-pt="sol-ring" class="current"/);
+  assert.match(html, /data-pt="sol-cmm" class="on"/, 'the previewed thumbnail is still highlighted');
+});

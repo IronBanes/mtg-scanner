@@ -1564,7 +1564,8 @@ async function openReviewPrinting(entry) {
 }
 /** "<symbol> Set name (SET) #12 · 2020 · $1.50" for the printing preview. */
 function printCaption(p) {
-  const pr = p.prices?.usd ? money(p.prices.usd) : p.prices?.usd_foil ? money(p.prices.usd_foil) + ' foil' : 'no price';
+  const pr = p.prices?.usd ? money(p.prices.usd) : p.prices?.usd_foil ? money(p.prices.usd_foil) + ' foil'
+    : p.prices?.usd_etched ? money(p.prices.usd_etched) + ' etched' : 'no price';
   return `${setSym(p)}${esc(p.set_name)} (${esc(String(p.set || '').toUpperCase())}) #${esc(p.cn)} · ${pr}`;
 }
 /** The toast after a review change: what changed and where — or that the destination no longer had the
@@ -1850,9 +1851,11 @@ function renderPrintings(entry, currentId) {
   // the review picker's thumbnails: the first 60 shown (a filter narrows a long list, e.g. basic lands)
   const thumbs = $('#printThumbs');
   if (thumbs && typeof thumbs.onclick === 'function') {
+    const previewed = $('#printUse')?.dataset?.id; // the printing being previewed keeps its highlight as pages load
     thumbs.innerHTML = shown.slice(0, 60).map((p) => {
       const s = state.cards[p.id]; if (!s) return '';
-      return `<button type="button" data-pt="${esc(s.id)}"${s.id === currentId ? ' class="current"' : ''}><img src="${esc(s.thumb)}" alt="" loading="lazy"><span>${setSym(s)}${esc(s.set.toUpperCase())} #${esc(s.cn)}</span></button>`;
+      const cls = [s.id === currentId ? 'current' : '', s.id === previewed ? 'on' : ''].filter(Boolean).join(' ');
+      return `<button type="button" data-pt="${esc(s.id)}"${cls ? ` class="${cls}"` : ''}><img src="${esc(s.thumb)}" alt="" loading="lazy"><span>${setSym(s)}${esc(s.set.toUpperCase())} #${esc(s.cn)}</span></button>`;
     }).join('') + (shown.length > 60 ? `<span class="muted more">+${shown.length - 60} more — use Find</span>` : '');
   }
   const n = list.length, tail = loading ? ' — loading…' : entry.failed ? ' — couldn’t load them all' : '';
