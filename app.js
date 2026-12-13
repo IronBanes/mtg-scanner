@@ -2794,9 +2794,28 @@ function parseDeckLink(hash) {
 /** The share sheet with this text / link, or a copy when the device has none (most PCs). */
 async function shareOut(data, copied) {
   if (navigator.share) {
-    try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share(data); return; } catch (e) {
+      if (e.name === 'AbortError') return; // closed the share sheet
+      return shareFailed(data, e);
+    }
   }
   copyText(data.url || data.text, copied);
+}
+/** The share sheet refused (seen on an iOS beta): say so with the error, show what was being sent (selectable),
+    and offer another try with the link as plain text, which some share sheets take when a url field fails.
+    The retry is a fresh tap: a second share right after the failed one would be refused for lack of a tap. */
+function shareFailed(data, e) {
+  const what = data.url || data.text;
+  showModal(`<h2>The share menu didn't open</h2>
+    <p class="muted">Your phone said: <code>${esc(e?.name || 'Error')}</code>${e?.message ? ` — ${esc(e.message)}` : ''}. Copy it below, or try again.</p>
+    <textarea readonly id="shareFallback">${esc(what)}</textarea>
+    <div class="stack"><button class="btn primary" id="shareCopy">Copy</button><button class="btn" id="shareRetry">Try the share menu again</button></div>`);
+  $('#shareCopy').onclick = () => copyText(what, data.url ? 'Deck link copied' : 'Deck list copied');
+  $('#shareRetry').onclick = async () => {
+    try { await navigator.share({ text: what }); hideModal(); } catch (err) {
+      if (err.name !== 'AbortError') toast(`Still no share menu (${err.name}) — use Copy`);
+    }
+  };
 }
 function sendDeckDialog(d) {
   const problem = deckLinkProblem(d);
@@ -3334,6 +3353,46 @@ document.addEventListener('click', (e) => {
   const o = /** @type {HTMLElement} */ (e.target).closest('[data-open]');
   if (o) openFromEl(o);
 });
+// ---------------------------------------------------------------- hover preview (release 30)
+// On a computer (a mouse that hovers), resting on a card's picture or name shows the card big beside the
+// pointer, so a deck can be read without opening each card. Phones (no hover) never see it.
+const HOVER_W = 260, HOVER_H = Math.round(HOVER_W * 680 / 488); // Scryfall's "normal" image shape
+/** The big image for a card id: saved cards, then the current search results. */
+function hoverImgOf(id) {
+  const c = state.cards[id] || searchCards.find((x) => x.id === id);
+  return c?.img || c?.thumb || '';
+}
+/** Where the preview goes: right of the pointer, or left of it near the right edge; kept inside the window. */
+function hoverPos(x, y, w = window.innerWidth, h = window.innerHeight) {
+  const left = x + 24 + HOVER_W <= w - 8 ? x + 24 : Math.max(8, x - 24 - HOVER_W);
+  const top = Math.min(Math.max(8, y - HOVER_H / 2), Math.max(8, h - HOVER_H - 8));
+  return { left, top };
+}
+function initHoverPreview() {
+  if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+  const box = document.createElement('img');
+  box.className = 'hover-card'; box.alt = '';
+  document.body.appendChild(box);
+  let on = null;
+  const hide = () => { on = null; box.classList.remove('show'); };
+  const place = (e) => { const p = hoverPos(e.clientX, e.clientY); box.style.left = p.left + 'px'; box.style.top = p.top + 'px'; };
+  document.addEventListener('mouseover', (e) => {
+    const o = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest?.('[data-open]'));
+    // not inside a popup: the popup already shows the card big
+    if (!o || o.closest('#modal')) { if (on) hide(); return; }
+    if (o === on) return;
+    const src = hoverImgOf(o.dataset.open);
+    if (!src) return hide();
+    on = o; place(e);
+    if (box.getAttribute('src') !== src) box.src = src;
+    box.classList.add('show');
+  });
+  document.addEventListener('mousemove', (e) => { if (on) place(e); });
+  document.addEventListener('mousedown', hide); // a click opens the card
+  window.addEventListener('scroll', hide, true);
+  window.addEventListener('blur', hide);
+}
+
 /** Open the card an element points at (data-open), adding to the open deck by default when in the Decks view. */
 function openFromEl(o) {
   return openCard(o.dataset.open, { defaultDest: state.settings.searchDest || (openDeckId && $('#view-decks').classList.contains('active') ? openDeckId : undefined) });
@@ -3440,6 +3499,7 @@ function init() {
   const todo = stale.filter((id) => used.has(id));
   if (todo.length && navigator.onLine) refreshPrices(todo).then(renderAll).catch(() => {});
 
+  initHoverPreview();
   // a deck link (#deck=…): opened in a new tab, or pasted into this one while it's open
   openDeckLink(location.hash);
   window.addEventListener('hashchange', () => openDeckLink(location.hash));
