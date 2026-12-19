@@ -87,9 +87,7 @@
       "id": "sw_card_sensor",
       "top": 300,
       "left": -300,
-      "attrs": {
-        "value": "0"
-      }
+      "attrs": {}
     },
     {
       "type": "wokwi-text",
@@ -105,9 +103,7 @@
       "id": "sw_patch_good",
       "top": 300,
       "left": -150,
-      "attrs": {
-        "value": "0"
-      }
+      "attrs": {}
     },
     {
       "type": "wokwi-text",
@@ -123,9 +119,7 @@
       "id": "sw_patch_problem",
       "top": 300,
       "left": 0,
-      "attrs": {
-        "value": "0"
-      }
+      "attrs": {}
     },
     {
       "type": "wokwi-text",

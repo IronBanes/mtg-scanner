@@ -242,6 +242,8 @@ under the belts.
 
 ## Running it
 
+To try the firmware before building anything, run it in the free Wokwi simulator: see [wokwi/README.md](wokwi/README.md).
+
 1. Flash `firmware/feeder/feeder.ino` with the Arduino IDE (ESP32 core 3.x, library **ESP32Servo**).
    `layout.h` must be in the same folder.
 2. Put the phone on the deck and the app in Feeder mode, showing READY.
@@ -273,8 +275,8 @@ First-run checks:
 ## Changing the design
 
 1. Edit `layout.py`.
-2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg` and `layout.h` only if the
-   design passes. Fix anything it reports.
+2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg`, `layout.h` and
+   `wokwi/diagram.json` only if the design passes. Fix anything it reports.
 3. Open `mtg_scan_feeder.blend` (a saved file: the snapshot below needs one), then in Blender's Python console:
 
 ```python

@@ -487,7 +487,7 @@ def wokwi_text():
     for i, (key, name) in enumerate((('CARD_SENSOR', 'card at sensor'), ('PATCH_GOOD', 'left patch lit'),
                                      ('PATCH_PROBLEM', 'right patch lit'))):
         wid = 'sw_' + key.lower()
-        part('wokwi-slide-switch', wid, 300, -300 + 150 * i, value=0)
+        part('wokwi-slide-switch', wid, 300, -300 + 150 * i)   # starts at pin 1 (GND)
         label(wid + '_label', 345, -320 + 150 * i, name)
         wire(wid + ':2', wokwi_pin(P[key]), 'green')
         wire(wid + ':1', 'esp:GND.2', 'black')
