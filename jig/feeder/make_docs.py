@@ -446,6 +446,63 @@ def header_text(h):
         ''])
 
 
+def wokwi_pin(gpio):
+    """The ESP32-DevKitC V4's header name for a GPIO in Wokwi (36 and 39 are labelled VP and VN)."""
+    return 'esp:' + {36: 'VP', 39: 'VN'}.get(gpio, str(gpio))
+
+
+def wokwi_text():
+    """wokwi/diagram.json: the feeder's electronics for the Wokwi simulator, wired to the same pins as layout.h.
+    Stand-ins: each 28BYJ-48 + ULN2003 is a stepper wired straight to its 4 pins (the half-step sequence on IN1..IN4
+    drives coil A on IN1/IN3 and coil B on IN2/IN4); the TCRT5000 and the two light sensors are slide switches
+    (to 3.3 V = card there / patch lit, to GND = no card / patch dark); BOOT is a push button on GPIO 0."""
+    import json
+    P = L.PINS
+    parts = [dict(type='board-esp32-devkit-c-v4', id='esp', top=0, left=0, attrs={})]
+    conns = [['esp:TX', '$serialMonitor:RX', '', []], ['esp:RX', '$serialMonitor:TX', '', []]]
+
+    def part(type_, id_, top, left, **attrs):
+        parts.append(dict(type=type_, id=id_, top=top, left=left, attrs={k: str(v) for k, v in attrs.items()}))
+
+    def wire(a, b, colour):
+        conns.append([a, b, colour, []])
+
+    def label(id_, top, left, text):
+        part('wokwi-text', id_, top, left, text=text)
+
+    for i, (key, name, left) in enumerate((('FEED', 'M1 feed roller', -420), ('BELT', 'M2 belts', -220))):
+        mid = 'm%d' % (i + 1)
+        part('wokwi-stepper-motor', mid, -260, left, size=8, display='steps', arrow='orange')
+        label(mid + '_label', -290, left, name)
+        in1, in2, in3, in4 = P[key]
+        for gpio, coil, colour in ((in1, 'A+', 'orange'), (in2, 'B+', 'pink'), (in3, 'A-', 'gold'), (in4, 'B-', 'blue')):
+            wire(mid + ':' + coil, wokwi_pin(gpio), colour)
+    for i, (key, name, left) in enumerate((('STOP_SERVO', 'stop finger servo', 260), ('FLAP_SERVO', 'flap servo', 260))):
+        sid = 'servo_%s' % ('stop' if i == 0 else 'flap')
+        part('wokwi-servo', sid, -140 + 130 * i, left)
+        label(sid + '_label', -165 + 130 * i, left, name)
+        wire(sid + ':PWM', wokwi_pin(P[key]), 'orange')
+        wire(sid + ':V+', 'esp:5V', 'red')
+        wire(sid + ':GND', 'esp:GND.1', 'black')
+    for i, (key, name) in enumerate((('CARD_SENSOR', 'card at sensor'), ('PATCH_GOOD', 'left patch lit'),
+                                     ('PATCH_PROBLEM', 'right patch lit'))):
+        wid = 'sw_' + key.lower()
+        part('wokwi-slide-switch', wid, 300, -300 + 150 * i, value=0)
+        label(wid + '_label', 345, -320 + 150 * i, name)
+        wire(wid + ':2', wokwi_pin(P[key]), 'green')
+        wire(wid + ':1', 'esp:GND.2', 'black')
+        wire(wid + ':3', 'esp:3V3', 'red')
+    part('wokwi-pushbutton', 'btn_boot', 300, 180, color='blue')
+    label('btn_boot_label', 345, 175, 'BOOT (start / stop)')
+    wire('btn_boot:1.l', wokwi_pin(P['BUTTON']), 'blue')
+    wire('btn_boot:2.l', 'esp:GND.2', 'black')
+    part('wokwi-buzzer', 'buzzer', 180, 300, volume=0.1)
+    wire('buzzer:2', wokwi_pin(P['BUZZER']), 'purple')
+    wire('buzzer:1', 'esp:GND.1', 'black')
+    return json.dumps(dict(version=1, author='MTG Scanner feeder (written by make_docs.py from layout.py)',
+                           editor='wokwi', parts=parts, connections=conns), indent=2) + '\n'
+
+
 def pieces(name):
     """A part, or both pieces of it when it is split for a small printer."""
     return [p for p in L.PARTS if p['name'] in (name, name + ' B')]
@@ -736,7 +793,10 @@ def main():
         f.write(svg)
     with open(os.path.join(HERE, 'firmware', 'feeder', 'layout.h'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(hdr)
-    print('wrote SCHEMATIC%s.svg and firmware/feeder/layout.h (%s); check: PASS' % (L.SUFFIX, L.PRINTER_NAME))
+    with open(os.path.join(HERE, 'wokwi', 'diagram.json'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(wokwi_text())
+    print('wrote SCHEMATIC%s.svg, firmware/feeder/layout.h and wokwi/diagram.json (%s); check: PASS'
+          % (L.SUFFIX, L.PRINTER_NAME))
     return 0
 
 

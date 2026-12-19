@@ -634,7 +634,8 @@ def rule_up_to_date():
     or to the generator itself is caught), not just stamped with this layout's hash."""
     import make_docs  # noqa: E402  (imports this module; only its pure helpers are used)
     svg, hdr = make_docs.make(list(ERR), list(NOTES))
-    for rel, want in (('SCHEMATIC%s.svg' % L.SUFFIX, svg), (os.path.join('firmware', 'feeder', 'layout.h'), hdr)):
+    for rel, want in (('SCHEMATIC%s.svg' % L.SUFFIX, svg), (os.path.join('firmware', 'feeder', 'layout.h'), hdr),
+                      (os.path.join('wokwi', 'diagram.json'), make_docs.wokwi_text())):
         path = os.path.join(HERE, rel)
         have = open(path, encoding='utf-8').read() if os.path.exists(path) else None
         if have != want:
