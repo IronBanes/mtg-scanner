@@ -193,9 +193,13 @@ What changes:
 
 - **Three parts print in two pieces**, glued together (CA or epoxy). Pegs on piece A fit holes in piece B.
   - `base_plate_a` + `base_plate_b`: split across x, with a half-lap and 2 pegs. The plate is also 174 mm wide.
+    **`base_plate_b` is the one part that needs supports:** its half of the lap is a 15 mm ledge 2 mm above the
+    bed. Turn on supports set to *on build plate only* (Bambu Studio finds the ledge by itself). It can't be
+    printed upside down, because the deck pillars stand on it.
   - `feeder_frame_a` + `feeder_frame_b`: split across the bed, with 4 pegs through the side walls. Sand the seam
     in the bed flush, since the cards slide over it.
-  - `phone_deck_a` + `phone_deck_b`: split across y, with a half-lap and 2 pegs.
+  - `phone_deck_a` + `phone_deck_b`: split across y, with a half-lap and 2 pegs. `phone_deck_b` prints top face
+    down, as the file is turned, so its half of the lap lies on the bed.
 - **The sorter is 7 mm shorter** (172 mm), so the GOOD drawer is 88 mm inside. It still holds about 100 cards.
 
 Everything else is the same parts, the same firmware settings and the same bought parts.
@@ -282,9 +286,13 @@ First-run checks:
 ```python
 g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}
 exec(open(r"<repo>/jig/feeder/build_feeder.py").read(), g)
-g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders")
-g["export_stls"](r"<repo>/jig/feeder/stl")
+g["build"](); g["setup_render"](); g["render_previews"](); g["export_stls"]()
 ```
+
+   This writes `renders/` and `stl/`. **For the A1 mini**, start Blender with `FEEDER_PRINTER=a1mini` set, open
+   `mtg_scan_feeder_a1mini.blend` instead, and run the same lines: they write `renders_a1mini/` and `stl_a1mini/`.
+   `build()` refuses the other printer's .blend, and the exports refuse the other printer's folders, so the two
+   print sets can't get mixed.
 
 `build()` first saves a numbered copy of the open .blend to `versions/` (see `versions/LOG.txt`), so every
 earlier design is kept. That only works on a saved file with something in it: in a new, unsaved file there is

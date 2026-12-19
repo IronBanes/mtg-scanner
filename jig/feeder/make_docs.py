@@ -331,7 +331,7 @@ def draw_top(sv, pan, hide=()):
         elif n.startswith(('Shaft', 'Bearing', 'Collar', 'Coupler', 'Pulley', 'Feed_roller', 'Tyre', 'Motor')):
             c = L.Z_ROLL if ('feed' in n or 'M1' in n or n.startswith(('Feed_roller', 'Tyre'))) else L.Z_PUL
         elif n.startswith('Base_plate'):
-            c = 2.0
+            c = 1.0 if L.MINI else 2.0   # A1 mini: inside the lower half-lap, not on its z = 2 face
         else:
             c = (lo[2] + hi[2]) / 2
         items.append((c, p))
