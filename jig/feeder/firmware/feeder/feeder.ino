@@ -27,6 +27,11 @@ int patchThreshold = 1500;   // light-sensor reading for a lit patch (calibrated
 Servo stopServo, flapServo;
 int cards = 0, good = 0, problem = 0;
 
+// What the phone's two patches say. Declared before any function: the Arduino IDE puts its function prototypes
+// above the first function, so a type declared later can't be used in them. The SIG_ prefix keeps clear of names the
+// ESP32 core already uses (BUSY is one).
+enum Signal { SIG_READY, SIG_BUSY, SIG_GOOD, SIG_PROBLEM, SIG_UNSURE };   // UNSURE: nothing held steady before the deadline
+
 // ---------------------------------------------------------------- steppers (half-step, no library)
 const uint8_t HALF[8][4] = {{1,0,0,0},{1,1,0,0},{0,1,0,0},{0,1,1,0},{0,0,1,0},{0,0,1,1},{0,0,0,1},{1,0,0,1}};
 int feedPhase = 0, beltPhase = 0;
@@ -54,10 +59,9 @@ bool run(float mm, bool feed, bool (*until)() = nullptr) {
   return until ? until() : false;
 }
 
-enum Signal { READY, BUSY, GOOD, PROBLEM, UNSURE };   // UNSURE: nothing held steady before the deadline
 Signal readSignal() {
   bool g = readAvg(PIN_PATCH_GOOD) > patchThreshold, p = readAvg(PIN_PATCH_PROBLEM) > patchThreshold;
-  return g && p ? READY : g ? GOOD : p ? PROBLEM : BUSY;
+  return g && p ? SIG_READY : g ? SIG_GOOD : p ? SIG_PROBLEM : SIG_BUSY;
 }
 bool before(unsigned long deadline) { return (long)(deadline - millis()) > 0; }
 // A signal that has held for 150 ms, and finished holding before the deadline (a millis() time); else UNSURE.
@@ -67,7 +71,7 @@ Signal steadySignal(unsigned long deadline) {
   unsigned long t = millis();
   while (true) {
     unsigned long now = millis();               // one clock reading for both tests, so nothing counts past the deadline
-    if ((long)(deadline - now) <= 0) return UNSURE;
+    if ((long)(deadline - now) <= 0) return SIG_UNSURE;
     if (now - t >= 150) return s;
     delay(5);
     Signal n = readSignal();
@@ -163,7 +167,7 @@ void loop() {
   beep(1);
   while (true) {
     if (buttonPressed()) { Serial.println("stopped"); break; }   // a press any time during the last card
-    if (!waitFor(READY, 8000)) { Serial.println("app not READY: is Feeder mode on?"); beep(3); break; }
+    if (!waitFor(SIG_READY, 8000)) { Serial.println("app not READY: is Feeder mode on?"); beep(3); break; }
     if (buttonPressed()) { Serial.println("stopped"); break; }   // a press while waiting for READY
     if (!feedOne()) {
       Serial.printf("no card reached the finger (hopper empty or jammed): %d cards, %d good, %d problem\n",
@@ -173,12 +177,12 @@ void loop() {
     }
     cards++;
     // the app goes BUSY when it sees the card, then GOOD or PROBLEM; no verdict in time counts as a problem
-    Signal s = UNSURE;
+    Signal s = SIG_UNSURE;
     unsigned long deadline = millis() + RESULT_TIMEOUT_MS;
-    while (before(deadline)) { s = steadySignal(deadline); if (s == GOOD || s == PROBLEM) break; }
-    bool isGood = s == GOOD;
+    while (before(deadline)) { s = steadySignal(deadline); if (s == SIG_GOOD || s == SIG_PROBLEM) break; }
+    bool isGood = s == SIG_GOOD;
     if (isGood) good++; else problem++;
-    Serial.printf("card %d: %s\n", cards, isGood ? "GOOD" : (s == PROBLEM ? "PROBLEM" : "PROBLEM (no answer)"));
+    Serial.printf("card %d: %s\n", cards, isGood ? "GOOD" : (s == SIG_PROBLEM ? "PROBLEM" : "PROBLEM (no answer)"));
     eject(isGood);
   }
 }

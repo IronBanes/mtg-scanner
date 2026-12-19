@@ -17,7 +17,7 @@ COL = dict(black=('#7d838c', '#2b2f35'), grey=('#c3c9d1', '#454b53'), blue=('#4f
            red=('#e05a5a', '#7a1f1f'), metal=('#d9dce1', '#4a4f57'), rubber=('#262626', '#000'),
            motor=('#e6e9ee', '#4a4f57'), servo=('#3466c2', '#14306b'), pcb=('#3f9b62', '#1c4f30'),
            card=('#e9cf98', '#8a6a2e'), cardb=('#c9a86a', '#6b5022'), phone=('#33405a', '#151b27'),
-           white=('#f7f7f4', '#9a9a92'), screen=('#0b1730', '#000'), green=('#2fa84f', '#14532d'),
+           white=('#f7f7f4', '#9a9a92'), screen=('#0b1730', '#000'), green=('#2fa84f', '#14532d'), led=('#ffe38a', '#a07a10'),
            belt=('#9a5b22', '#4a2a0c'))
 GREEN = '#18a64a'
 
@@ -322,7 +322,7 @@ def draw_top(sv, pan, hide=()):
             continue
         lo, hi = CK.part_box(p)
         n = p['name']
-        if n == 'Feeder_frame':
+        if n.startswith('Feeder_frame'):
             c = L.Z_PUL
         elif n == 'Feeder_sorter':
             c = 30.0
@@ -330,8 +330,8 @@ def draw_top(sv, pan, hide=()):
             c = L.Z_PUL + L.PITCH_R
         elif n.startswith(('Shaft', 'Bearing', 'Collar', 'Coupler', 'Pulley', 'Feed_roller', 'Tyre', 'Motor')):
             c = L.Z_ROLL if ('feed' in n or 'M1' in n or n.startswith(('Feed_roller', 'Tyre'))) else L.Z_PUL
-        elif n == 'Base_plate':
-            c = 2.0
+        elif n.startswith('Base_plate'):
+            c = 1.0 if L.MINI else 2.0   # A1 mini: inside the lower half-lap, not on its z = 2 face
         else:
             c = (lo[2] + hi[2]) / 2
         items.append((c, p))
@@ -342,7 +342,7 @@ def draw_top(sv, pan, hide=()):
             pan.svg.out.append('<g fill="none" stroke="%s" stroke-dasharray="4 3" stroke-width="1.2">%s</g>' %
                                (COL[p['mat']][1], pan.shape(('rect', lo[0], hi[0], lo[1], hi[1]))))
             continue
-        pan.part(p, 'xy', c, fill='#eceef1' if p['name'] == 'Base_plate' else None)
+        pan.part(p, 'xy', c, fill='#eceef1' if p['name'].startswith('Base_plate') else None)
     # card at the station and the hopper, as outlines
     for n in ('Card at station', 'Hopper'):
         p = L.get(n)
@@ -358,7 +358,8 @@ def draw_section(sv, pan, x):
             continue
         items.append(p)
     # big static parts first, then everything else (sections don't overlap, the order only matters at touches)
-    items.sort(key=lambda p: (p['name'] not in ('Base_plate', 'Feeder_frame', 'Feeder_sorter'), p['kind'] == 'bought'))
+    items.sort(key=lambda p: (not p['name'].startswith(('Base_plate', 'Feeder_frame', 'Feeder_sorter')),
+                              p['kind'] == 'bought'))
     for p in items:
         pan.part(p, 'yz', x)
 
@@ -445,13 +446,76 @@ def header_text(h):
         ''])
 
 
+def wokwi_pin(gpio):
+    """The ESP32-DevKitC V4's header name for a GPIO in Wokwi (36 and 39 are labelled VP and VN)."""
+    return 'esp:' + {36: 'VP', 39: 'VN'}.get(gpio, str(gpio))
+
+
+def wokwi_text():
+    """wokwi/diagram.json: the feeder's electronics for the Wokwi simulator, wired to the same pins as layout.h.
+    Stand-ins: each 28BYJ-48 + ULN2003 is a stepper wired straight to its 4 pins (the half-step sequence on IN1..IN4
+    drives coil A on IN1/IN3 and coil B on IN2/IN4); the TCRT5000 and the two light sensors are slide switches
+    (to 3.3 V = card there / patch lit, to GND = no card / patch dark); BOOT is a push button on GPIO 0."""
+    import json
+    P = L.PINS
+    parts = [dict(type='board-esp32-devkit-c-v4', id='esp', top=0, left=0, attrs={})]
+    conns = [['esp:TX', '$serialMonitor:RX', '', []], ['esp:RX', '$serialMonitor:TX', '', []]]
+
+    def part(type_, id_, top, left, **attrs):
+        parts.append(dict(type=type_, id=id_, top=top, left=left, attrs={k: str(v) for k, v in attrs.items()}))
+
+    def wire(a, b, colour):
+        conns.append([a, b, colour, []])
+
+    def label(id_, top, left, text):
+        part('wokwi-text', id_, top, left, text=text)
+
+    for i, (key, name, left) in enumerate((('FEED', 'M1 feed roller', -420), ('BELT', 'M2 belts', -220))):
+        mid = 'm%d' % (i + 1)
+        part('wokwi-stepper-motor', mid, -260, left, size=8, display='steps', arrow='orange')
+        label(mid + '_label', -290, left, name)
+        in1, in2, in3, in4 = P[key]
+        for gpio, coil, colour in ((in1, 'A+', 'orange'), (in2, 'B+', 'pink'), (in3, 'A-', 'gold'), (in4, 'B-', 'blue')):
+            wire(mid + ':' + coil, wokwi_pin(gpio), colour)
+    for i, (key, name, left) in enumerate((('STOP_SERVO', 'stop finger servo', 260), ('FLAP_SERVO', 'flap servo', 260))):
+        sid = 'servo_%s' % ('stop' if i == 0 else 'flap')
+        part('wokwi-servo', sid, -140 + 130 * i, left)
+        label(sid + '_label', -165 + 130 * i, left, name)
+        wire(sid + ':PWM', wokwi_pin(P[key]), 'orange')
+        wire(sid + ':V+', 'esp:5V', 'red')
+        wire(sid + ':GND', 'esp:GND.1', 'black')
+    for i, (key, name) in enumerate((('CARD_SENSOR', 'card at sensor'), ('PATCH_GOOD', 'left patch lit'),
+                                     ('PATCH_PROBLEM', 'right patch lit'))):
+        wid = 'sw_' + key.lower()
+        part('wokwi-slide-switch', wid, 300, -300 + 150 * i)   # starts at pin 1 (GND)
+        label(wid + '_label', 345, -320 + 150 * i, name)
+        wire(wid + ':2', wokwi_pin(P[key]), 'green')
+        wire(wid + ':1', 'esp:GND.2', 'black')
+        wire(wid + ':3', 'esp:3V3', 'red')
+    part('wokwi-pushbutton', 'btn_boot', 300, 180, color='blue')
+    label('btn_boot_label', 345, 175, 'BOOT (start / stop)')
+    wire('btn_boot:1.l', wokwi_pin(P['BUTTON']), 'blue')
+    wire('btn_boot:2.l', 'esp:GND.2', 'black')
+    part('wokwi-buzzer', 'buzzer', 180, 300, volume=0.1)
+    wire('buzzer:2', wokwi_pin(P['BUZZER']), 'purple')
+    wire('buzzer:1', 'esp:GND.1', 'black')
+    return json.dumps(dict(version=1, author='MTG Scanner feeder (written by make_docs.py from layout.py)',
+                           editor='wokwi', parts=parts, connections=conns), indent=2) + '\n'
+
+
+def pieces(name):
+    """A part, or both pieces of it when it is split for a small printer."""
+    return [p for p in L.PARTS if p['name'] in (name, name + ' B')]
+
+
 def make(errs, notes):
     h = CK.layout_hash()
     W, H = 1400, 3330
     sv = SVG(W, H)
     sv.text(W / 2, 40, 'MTG Scanner auto-feeder: schematic', size=28, anchor='middle', bold=True)
-    sv.text(W / 2, 66, 'Generated from layout.py (layout %s) by make_docs.py. Every shape is a true cut through the '
-                       'same parts the 3D model and the STLs are built from. Sizes in mm.' % h,
+    sv.text(W / 2, 66, 'Printer: %s. Generated from layout.py (layout %s) by make_docs.py. Every shape is a true cut '
+                       'through the same parts the 3D model and the STLs are built from. Sizes in mm.'
+            % (L.PRINTER_NAME, h),
             size=13, anchor='middle', colour='#555')
     ok = not errs
     sv.text(W / 2, 88, ('Mechanical check: PASS, 0 problems' if ok else 'Mechanical check: %d PROBLEMS' % len(errs)) +
@@ -581,7 +645,8 @@ def make(errs, notes):
     for n, c in (('Pulley tail +y', L.Y_BELT), ('Belt +y', L.Y_BELT), ('Feeder_frame', 0.0), ('Card at station', 0.0),
                  ('Servo stop', 0.0), ('Card sensor TCRT5000', L.Y_SENS), ('Screw sensor', -10.0), ('Shaft tail', 0.0),
                  ('Horn stop', 12.0), ('Stop_finger', 15.0), ('Stop_finger', 0.0)):
-        pan.part(L.get(n), 'xz', c)
+        for q in pieces(n):
+            pan.part(q, 'xz', c)
     pan.part(L.get('Stop_finger'), 'xz', 15.0, angle=L.FINGER_DOWN, style='ghost')
     pan.part(L.get('Stop_finger'), 'xz', 0.0, angle=L.FINGER_DOWN, style='ghost')
     pan.callout(14, (L.X_STOP + 1.5, L.BED + 3), (L.X_STOP + 8, 93))
@@ -599,7 +664,8 @@ def make(errs, notes):
             size=13, colour='#555')
     for n in ('Base_plate', 'Feeder_frame', 'Feeder_sorter', 'Drawer_problem', 'Drawer_good', 'Good pile', 'Problem pile',
               'Belt +y'):
-        pan.part(L.get(n), 'xz', L.Y_BELT if n.startswith('Belt') else 0.0)
+        for q in pieces(n):
+            pan.part(q, 'xz', L.Y_BELT if n.startswith('Belt') else 0.0)
     pan.part(L.get('Pulley head +y'), 'xz', L.Y_BELT)
     pan.part(L.get('Servo flap'), 'xz', 70.0, style='behind')
     pan.part(L.get('Sorter_flap'), 'xz', 0.0)
@@ -694,7 +760,7 @@ def make(errs, notes):
         y2 += 18
     y = max(y, y2) + 10
     sv.text(40, y, 'Also: SG90 horn screws (supplied), 2 x 1 kOhm-10 kOhm resistors and 2 x 1 uF capacitors for the '
-                   'light sensors, jumper wires, a 5 V 3 A supply, and the LED strip parts from the jig\'s BOM.', size=13)
+                   'light sensors, jumper wires, a 5 V 3 A supply, and the LED strip connectors and wire (jig BOM, items 4 and 4a).', size=13)
     y += 30
 
     # ---------- 10. check results
@@ -720,14 +786,17 @@ def main():
     if errs:
         for r, m in errs:
             print('FAIL [%s] %s' % (r, m))
-        print('check: %d problems; SCHEMATIC.svg and layout.h left unchanged' % len(errs))
+        print('check: %d problems; SCHEMATIC%s.svg and layout.h left unchanged' % (len(errs), L.SUFFIX))
         return 1
     svg, hdr = make(errs, notes)
-    with open(os.path.join(HERE, 'SCHEMATIC.svg'), 'w', encoding='utf-8', newline='\n') as f:
+    with open(os.path.join(HERE, 'SCHEMATIC%s.svg' % L.SUFFIX), 'w', encoding='utf-8', newline='\n') as f:
         f.write(svg)
     with open(os.path.join(HERE, 'firmware', 'feeder', 'layout.h'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(hdr)
-    print('wrote SCHEMATIC.svg and firmware/feeder/layout.h; check: PASS')
+    with open(os.path.join(HERE, 'wokwi', 'diagram.json'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(wokwi_text())
+    print('wrote SCHEMATIC%s.svg, firmware/feeder/layout.h and wokwi/diagram.json (%s); check: PASS'
+          % (L.SUFFIX, L.PRINTER_NAME))
     return 0
 
 

@@ -3,8 +3,11 @@
 Run inside Blender:
     g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}
     exec(open(r"<repo>/jig/feeder/build_feeder.py").read(), g)
-    g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders")
-    g["export_stls"](r"<repo>/jig/feeder/stl")
+    g["build"](); g["setup_render"](); g["render_previews"](); g["export_stls"]()
+
+With no folder given, renders and STLs go to this printer's folders: renders/ and stl/, or renders_a1mini/ and
+stl_a1mini/ when FEEDER_PRINTER=a1mini. Build the A1 mini in mtg_scan_feeder_a1mini.blend: build() refuses the other
+variant's .blend.
 
 There are no dimensions in this file. Every part is made from the shapes listed in layout.py (adds joined, holes cut
 with an exact boolean), so the model, the STLs, SCHEMATIC.svg and the mechanical check (check_layout.py) all describe
@@ -28,14 +31,18 @@ MATS = dict(black=((0.02, 0.02, 0.022), 0.85), grey=((0.35, 0.35, 0.37), 0.7), b
             rubber=((0.03, 0.03, 0.03), 0.9), belt=((0.25, 0.12, 0.04), 0.9), metal=((0.6, 0.6, 0.62), 0.3),
             pcb=((0.05, 0.3, 0.12), 0.5), motor=((0.75, 0.75, 0.78), 0.4), servo=((0.1, 0.2, 0.7), 0.5),
             phone=((0.05, 0.07, 0.12), 0.5), screen=((0.01, 0.01, 0.01), 0.1), card=((0.55, 0.15, 0.08), 0.5),
-            cardb=((0.25, 0.15, 0.08), 0.6))
+            cardb=((0.25, 0.15, 0.08), 0.6), led=((1.0, 0.92, 0.6), 0.3))
 
 # print orientation for each STL: rotation about an axis, applied before it is laid on the plate
 PRINT_ROT = {'feeder_frame.stl': ('X', 180),        # bed face down: everything under the bed grows upward
+             'feeder_frame_a.stl': ('X', 180), 'feeder_frame_b.stl': ('X', 180),   # A1 mini pieces, the same way
+             'phone_deck_b.stl': ('X', 180),        # A1 mini: top face down, so its half-lap tongue sits on the bed
              'motor_bracket_x2.stl': ('X', -90),    # standing on its face plate
              'stop_finger.stl': ('Y', 90),          # on the blade's back face
              'pulley_x4.stl': ('X', 90), 'feed_roller.stl': ('X', 90),
-             'gate_blade.stl': ('Y', 90), 'sorter_flap.stl': ('X', 0)}
+             'gate_blade.stl': ('Y', 90), 'sorter_flap.stl': ('X', 0),
+             'light_box_x2.stl': ('X', -90),        # lying on its back wall: open side up
+             'diffuser_x2.stl': ('X', 90)}          # flat
 
 
 # ------------------------------------------------------------------------------------------ meshes
@@ -161,7 +168,25 @@ def make_part(p, coll):
     return o
 
 
+def _variant_dir(folder, stem):
+    """The output folder for this printer variant (stl/ or stl_a1mini/, renders/ or renders_a1mini/). A folder named
+    for the other variant is refused, so one printer's parts never overwrite or mix into the other's set."""
+    want = stem + L.SUFFIX
+    if folder is None:
+        return os.path.join(_here, want)
+    got = os.path.basename(os.path.normpath(folder))
+    if got == stem + _OTHER_SUFFIX:
+        raise ValueError('FEEDER_PRINTER is %s, so this goes to %s/, not %s/' % (L.PRINTER, want, got))
+    return folder
+
+
+_OTHER_SUFFIX = '' if L.MINI else '_a1mini'   # the other printer variant's file and folder suffix
+
+
 def build():
+    blend = os.path.basename(bpy.data.filepath)
+    if blend == 'mtg_scan_feeder%s.blend' % _OTHER_SUFFIX:
+        raise ValueError('FEEDER_PRINTER is %s: open mtg_scan_feeder%s.blend, not %s' % (L.PRINTER, L.SUFFIX, blend))
     snapshot("before build()")  # keeps the design this rebuild replaces: versions/<name>_vNNN.blend
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
@@ -248,8 +273,9 @@ def setup_render():
     cam('Cam_top', (40, 0, 900), (40, 0, 0), ortho=420)
 
 
-def render_previews(folder):
+def render_previews(folder=None):
     sc = bpy.context.scene
+    folder = _variant_dir(folder, 'renders')
     os.makedirs(folder, exist_ok=True)
     phone = ('Phone 17', 'Screen', 'Patch', 'Sensor_clip', 'Lens')
     lid = phone + ('Phone_deck', 'Light_box', 'Diffuser')
@@ -288,7 +314,8 @@ def render_previews(folder):
             o.hide_render = False
 
 
-def export_stls(folder):
+def export_stls(folder=None):
+    folder = _variant_dir(folder, 'stl')
     os.makedirs(folder, exist_ok=True)
     out = {}
     for p in L.PARTS:

@@ -12,6 +12,18 @@ World frame (mm): z = 0 is the table, z up. Cards travel along +x. y is across t
 The scan station centre is x = y = 0. A card lies with its 63 mm side along x and its 88 mm side along y.
 """
 import math
+import os
+
+# Printer variant. 'a1' (default): Bambu A1, 256 mm bed: every part in one piece. 'a1mini': Bambu A1 mini, 180 mm bed:
+# the base plate, frame and phone deck print in two pieces each (pegged and glued) and the sorter is 7 mm shorter.
+# Pick it with the environment variable FEEDER_PRINTER=a1mini (make_docs.py, check_layout.py, build_feeder.py).
+PRINTER = os.environ.get('FEEDER_PRINTER', 'a1')
+if PRINTER not in ('a1', 'a1mini'):
+    raise ValueError('FEEDER_PRINTER must be a1 or a1mini, not %r' % PRINTER)
+MINI = PRINTER == 'a1mini'
+PRINTER_NAME = 'Bambu A1 mini (180 mm bed)' if MINI else 'Bambu A1 (256 mm bed)'
+PRINT_MAX = (176.0, 176.0, 176.0) if MINI else (220.0, 220.0, 250.0)   # usable size, with a margin for the brim
+SUFFIX = '_a1mini' if MINI else ''    # SCHEMATIC<suffix>.svg, stl<suffix>/
 
 # ---------------------------------------------------------------------------------------------- primitives
 # Pure data. Every shape is solid; a part is (its 'add' shapes) minus (its 'sub' shapes).
@@ -109,8 +121,19 @@ FLAP_L = math.ceil((HINGE_X + FLAP_HUB_R * math.sin(_t) - (X1 + 2.5)) / math.cos
 HINGE_Z = round((BED - 1.5) - (FLAP_L * math.sin(_t) + FLAP_HUB_R * math.cos(_t)), 2)
 SW0, SW1 = 49.0, 51.5          # sorter side walls, |y|: 0.5 mm outside the drawers
 SFLOOR = 3.0                   # sorter floor; both drawers ride on it
-SORTER_X1 = 262.0              # far end of the sorter (open: the GOOD drawer slides out here)
-DRAWER_TRAVEL = dict(good=105.0, problem=102.0)   # how far each drawer slides to come right out
+SORTER_X1 = 255.0 if MINI else 262.0   # far end of the sorter (open: the GOOD drawer slides out here)
+DRAWER_TRAVEL = dict(good=SORTER_X1 - HINGE_X + 2, problem=102.0)   # how far each drawer slides to come right out
+BASE_Y = 87.0 if MINI else 95.0  # base plate half-width
+# where the A1 mini pieces split, and how they join
+SPLIT_BASE_X, SPLIT_FRAME_X, SPLIT_DECK_Y = -20.0, 10.0, 40.0
+
+# light boxes (each side of the station; numbers are for the +y box, the -y one is the same turned round)
+LB_X = 43.5                    # half-length along x: clears the motor brackets (x >= 44)
+LB_Y0, LB_Y1 = 77.0, 91.0      # open front (toward the card) .. outside of the back wall
+LB_DIF0, LB_DIF1 = 78.0, 79.2  # diffuser panel, in grooves near the front
+LB_WIN0 = BED + 17.0           # bottom of the lit window (102): its top is the lid
+LB_TOP = BED + 55.0            # top of the box (140): under the phone deck (142.8)
+LB_LED_Z, LB_LED_L = BED + 36.0, 75.0   # strip centre height (121, 35.5 mm over the card) and length
 
 PILLAR_X, PILLAR_Y = 36.0, 66.0   # pillars clear the shaft ends (|y| <= 58.5)
 DT = BED + 0.8 + LENS_H - 5.0  # top of the phone deck (the phone's back; the lens sits ~5 mm inside the case)
@@ -185,7 +208,7 @@ def _build():
     motors = (('feed', X_ROLL, Z_ROLL, -1, 'M1'), ('head', X_HEAD, Z_PUL, 1, 'M2'))
 
     # ---------- BASE PLATE: on the table; pegs locate the frame; pillars hold the phone deck
-    add = [box(-130, 83, -95, 95, 0, 4)]
+    add = [box(-130, 83, -BASE_Y, BASE_Y, 0, 4)]
     for x in (-110, 40):
         for s in (1, -1):
             add.append(cz(x, s * 49.5, 1.9, 4, 9))
@@ -193,8 +216,10 @@ def _build():
         for sy in (1, -1):
             add.append(box(sx * PILLAR_X - 5, sx * PILLAR_X + 5, sy * PILLAR_Y - 5, sy * PILLAR_Y + 5, 4, DT - 4))
             add.append(cz(sx * PILLAR_X, sy * PILLAR_Y, 2.5, DT - 4, DT - 0.5))
-    part('Base_plate', 'printed', 'black', add, stl='base_plate.stl', label=1,
-         desc='Sits on the table. 4 pegs locate the frame; 4 pillars with pins carry the phone deck')
+    sub = [cz(px, s * (LB_Y0 + LB_Y1) / 2, 2.1, 1.0, 4.1) for px in (-30, 30) for s in (1, -1)]   # light-box pegs
+    part('Base_plate', 'printed', 'black', add, sub, stl='base_plate.stl', label=1,
+         desc='Sits on the table. 4 pegs locate the frame; 4 pillars with pins carry the phone deck; 4 holes take the '
+              'light-box pegs')
 
     # ---------- FRAME: bed, hopper floor, side walls with the 6 bearing pockets. Prints upside down (bed face down)
     add = [box(X0, X1, -WALL_OUT, WALL_OUT, Z_SLAB0, BED),
@@ -365,7 +390,7 @@ def _build():
          label='S', desc='M3 x 8 screw: sensor board to its post', buy='M3 x 8 screw')
     part('Card at station', 'ref', 'card', [box(-CARD_W / 2, CARD_W / 2, -CARD_L / 2, CARD_L / 2, Z_BELT, Z_BELT + CARD_T)])
 
-    # ---------- PHONE DECK, phone, light-patch clip, lights
+    # ---------- PHONE DECK, phone, light-patch clip, light boxes
     add = [box(-55, 55, -70, -27, DT - 4, DT), box(-55, 55, 24, 145, DT - 4, DT),
            box(-55, -24, -27, 24, DT - 4, DT), box(24, 55, -27, 24, DT - 4, DT),
            box(-45, 45, -33, -29, DT, DT + 6), box(41, 45, -29, 30, DT, DT + 4)]
@@ -382,13 +407,35 @@ def _build():
     part('Sensor_clip', 'printed', 'grey', [box(-50, 50, 108, 130, DT + 13, DT + 18), box(-55, -46, 108, 130, DT, DT + 18),
                                             box(46, 55, 108, 130, DT, DT + 18)], stl='sensor_clip.stl', label=17,
          desc='Holds the two light sensors on the screen patches; black so room light can\'t reach them')
+    # Light boxes, one each side of the station: a U channel standing on the base plate (2 pegs), a 75 mm piece of
+    # the jig's 8 mm 5 V COB LED strip stuck to the back wall, and a white diffuser that slides down grooves in the
+    # end walls. Only the window from LB_WIN0 up to the lid (17..55 mm over the card) is lit: the floor plate masks the
+    # rest, as in the jig, so low grazing light doesn't make the near edge of the card brighter than the middle.
     for s in (1, -1):
-        a, b = sorted((s * 78, s * 90))
-        part('Light_box %s' % ('+y' if s > 0 else '-y'), 'printed', 'white', [box(-42, 42, a, b, 4, BED + 54)],
-             stl='light_box_x2.stl', label=18, desc='LED strip box (as in the jig), one each side of the station')
-        a, b = sorted((s * 76.8, s * 78))
-        part('Diffuser %s' % ('+y' if s > 0 else '-y'), 'printed', 'white', [box(-40, 40, a, b, BED + 20, BED + 49)],
-             label=18, desc='White diffuser panel')
+        def ys(a, b):
+            return sorted((s * a, s * b))
+        add = [box(-LB_X, LB_X, *ys(LB_Y1 - 2, LB_Y1), 4, LB_TOP),                 # back wall (the strip is on it)
+               box(-LB_X, -LB_X + 2, *ys(LB_Y0, LB_Y1), 4, LB_TOP),               # end walls
+               box(LB_X - 2, LB_X, *ys(LB_Y0, LB_Y1), 4, LB_TOP),
+               box(-LB_X, LB_X, *ys(LB_Y0, LB_Y1), 4, 6),                          # foot
+               box(-LB_X, LB_X, *ys(LB_Y0, LB_Y1 - 2), LB_WIN0 - 2, LB_WIN0),     # floor plate: masks below the window
+               box(-LB_X, LB_X, *ys(LB_DIF1 + 0.3, LB_Y1), LB_TOP - 2, LB_TOP)]   # lid (behind the diffuser slot)
+        add += [cz(px, s * (LB_Y0 + LB_Y1) / 2, 1.9, 1.2, 4) for px in (-30, 30)]  # pegs into the base plate
+        sub = [box(-LB_X + 1.1, -LB_X + 2.1, *ys(LB_DIF0 - 0.3, LB_DIF1 + 0.3), LB_WIN0, LB_TOP + 0.1),  # diffuser
+               box(LB_X - 2.1, LB_X - 1.1, *ys(LB_DIF0 - 0.3, LB_DIF1 + 0.3), LB_WIN0, LB_TOP + 0.1),   # grooves
+               box(-LB_X - 0.1, -LB_X + 2.1, *ys(LB_Y1 - 6, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4),  # strip lead out,
+               box(LB_X - 2.1, LB_X + 0.1, *ys(LB_Y1 - 6, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4)]    # either end
+        tag = '+y' if s > 0 else '-y'
+        part('Light_box %s' % tag, 'printed', 'white', add, sub, stl='light_box_x2.stl', label=18,
+             desc='LED box: stands on the base plate (2 pegs), open toward the card. Print it lying on its back wall')
+        part('Diffuser %s' % tag, 'printed', 'white',
+             [box(-LB_X + 1.4, LB_X - 1.4, *ys(LB_DIF0, LB_DIF1), LB_WIN0, LB_TOP)], stl='diffuser_x2.stl', label=25,
+             desc='White diffuser, 1.2 mm: slides down the light box grooves and sits on its floor plate. Print it '
+                  'flat, 100 %% infill')
+        part('Light_box LED strip %s' % tag, 'bought', 'led',
+             [box(-LB_LED_L / 2, LB_LED_L / 2, *ys(LB_Y1 - 3.5, LB_Y1 - 2), LB_LED_Z - 4, LB_LED_Z + 4)], label='L',
+             desc='75 mm of 8 mm 5 V COB LED strip, stuck to the back wall, its lead out through an end-wall notch',
+             buy='LED strip: 75 mm of 8 mm 5 V COB strip (jig BOM, items 3, 4, 4a)')
 
     # ---------- SORTER: frame (floor, side walls, flap + servo) and two slide-out drawers.
     # Near drawer (under the ramp) = PROBLEM, slides out the -y side. Far drawer = GOOD, slides out the far end.
@@ -464,7 +511,72 @@ def _build():
     part('ULN2003 M2', 'bought', 'pcb', [box(-40, -5, -42, -10, 4, 19)], label=22, desc='Driver board for M2')
 
 
+_AX = dict(x=(1, 2), y=(3, 4), z=(5, 6))
+
+
+def _centre(q, axis):
+    """Centre of a cylinder primitive along an axis."""
+    k, ax, a, b = q[0], q[1], q[2], q[3]
+    if ax == 'y':
+        return dict(x=a, z=b, y=(q[5] + q[6]) / 2)[axis]
+    if ax == 'z':
+        return dict(x=a, y=b, z=(q[5] + q[6]) / 2)[axis]
+    return dict(y=a, z=b, x=(q[5] + q[6]) / 2)[axis]
+
+
+def _split(name, axis, cut, stls, lap=None, pins=(), holes=()):
+    """Split a part in two across axis = cut (A below, B above), for a small printer. lap = (z0, zm, z1, ov): the box
+    spanning the cut with z0..z1 becomes a half-lap joint ov either side of the cut (A keeps z0..zm, B zm..z1).
+    pins: added to A; holes: cut from B (pins sit in them). Both halves keep every hole of the original."""
+    p = get(name)
+    i0, i1 = _AX[axis]
+    A, B = [], []
+    for q in p['add']:
+        if q[0] == 'box':
+            spans = q[i0] < cut < q[i1]
+            if lap and spans and (q[5], q[6]) == (lap[0], lap[2]):
+                z0, zm, z1, ov = lap
+                for lst, lo, hi, za, zb in ((A, q[i0], cut - ov, z0, z1), (A, cut - ov, cut + ov, z0, zm),
+                                            (B, cut - ov, cut + ov, zm, z1), (B, cut + ov, q[i1], z0, z1)):
+                    r = list(q)
+                    r[i0], r[i1], r[5], r[6] = lo, hi, za, zb
+                    lst.append(tuple(r))
+                continue
+            if q[i0] < cut:
+                r = list(q)
+                r[i1] = min(q[i1], cut)
+                A.append(tuple(r))
+            if q[i1] > cut:
+                r = list(q)
+                r[i0] = max(q[i0], cut)
+                B.append(tuple(r))
+        else:
+            (A if _centre(q, axis) < cut else B).append(q)
+    a = dict(p, add=A + list(pins), sub=list(p['sub']), stl=stls[0],
+             desc=p['desc'] + '. A1 mini: piece A of 2 (split at %s = %.0f)' % (axis, cut))
+    b = dict(p, name=name + ' B', add=B, sub=list(p['sub']) + list(holes), stl=stls[1],
+             desc=p['desc'] + '. A1 mini: piece B of 2, pegged and glued to piece A')
+    k = PARTS.index(p)
+    PARTS[k:k + 1] = [a, b]
+
+
+def _split_for_mini():
+    x = SPLIT_BASE_X
+    _split('Base_plate', 'x', x, ('base_plate_a.stl', 'base_plate_b.stl'), lap=(0, 2, 4, 7.5),
+           pins=[cz(x, y, 1.9, 2, 4) for y in (-40, 40)], holes=[cz(x, y, 2.1, 1.95, 4.1) for y in (-40, 40)])
+    x = SPLIT_FRAME_X
+    _split('Feeder_frame', 'x', x, ('feeder_frame_a.stl', 'feeder_frame_b.stl'),
+           pins=[cx(y, z, 1.9, x, x + 6) for y in (-49.5, 49.5) for z in (20, 65)],
+           holes=[cx(y, z, 2.1, x - 0.1, x + 6.4) for y in (-49.5, 49.5) for z in (20, 65)])
+    y = SPLIT_DECK_Y
+    _split('Phone_deck', 'y', y, ('phone_deck_a.stl', 'phone_deck_b.stl'), lap=(DT - 4, DT - 2, DT, 10),
+           pins=[cz(x, y, 1.9, DT - 2, DT) for x in (-25, 25)],
+           holes=[cz(x, y, 2.1, DT - 2.05, DT + 0.1) for x in (-25, 25)])
+
+
 _build()
+if MINI:
+    _split_for_mini()
 
 
 def summary():

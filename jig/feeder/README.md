@@ -152,7 +152,8 @@ orientation.
 | `stop_finger.stl` | 1 | Screws to the servo horn |
 | `phone_deck.stl` | 1 | Matte black. A 48 × 51 mm camera window under the phone's top end clears all three lenses |
 | `sensor_clip.stl` | 1 | Black, so room light doesn't reach the light sensors |
-| `light_box_x2.stl` | 2 | White: the jig's LED boxes |
+| `light_box_x2.stl` | 2 | White. One each side of the station. Print it lying on its back wall, open side up, as the file is turned |
+| `diffuser_x2.stl` | 2 | White, **100 % infill**, flat. 1.2 mm thick: light passes through it evenly. Tracing paper or frosted plastic cut to 84 × 38 mm works too |
 | `feeder_sorter.stl` | 1 | Matte black. Floor, side walls and the flap servo plate. Prints floor down |
 | `drawer_good.stl` | 1 | The GOOD drawer (green in the renders) |
 | `drawer_problem.stl` | 1 | The PROBLEM drawer (red in the renders) |
@@ -177,9 +178,31 @@ Bought (prices are typical, **not checked**: look them up before you order):
 | Phototransistor (PT334-6C or TEPT5600) + 10 kΩ + 1 µF | 2 each | $5 |
 | Piezo buzzer (optional) | 1 | $1 |
 | 5 V 3 A supply, jumper wires | 1 | $10–15 |
-| LED strip parts | as in the jig's [BOM.md](../BOM.md) | |
+| LED strip: 8 mm 5 V COB, cut into two 75 mm pieces, plus 2 strip connectors and some 2-core wire | the jig's [BOM.md](../BOM.md), items 3, 4 and 4a | about $25 |
 
-About **$80–110** in all, plus the jig's LED parts and filament.
+About **$105–135** in all, plus filament.
+
+### Printing on an A1 mini (180 mm bed)
+
+The table above is for a 256 mm bed (Bambu A1): `stl/`, `SCHEMATIC.svg`, `mtg_scan_feeder.blend`. A second
+version fits a 180 mm bed (Bambu A1 mini): `stl_a1mini/`, `SCHEMATIC_a1mini.svg`, `mtg_scan_feeder_a1mini.blend`.
+Make it with `FEEDER_PRINTER=a1mini` set for `check_layout.py`, `make_docs.py` and `build_feeder.py`; the
+checker's printable rule then holds every part to 176 mm.
+
+What changes:
+
+- **Three parts print in two pieces**, glued together (CA or epoxy). Pegs on piece A fit holes in piece B.
+  - `base_plate_a` + `base_plate_b`: split across x, with a half-lap and 2 pegs. The plate is also 174 mm wide.
+    **`base_plate_b` is the one part that needs supports:** its half of the lap is a 15 mm ledge 2 mm above the
+    bed. Turn on supports set to *on build plate only* (Bambu Studio finds the ledge by itself). It can't be
+    printed upside down, because the deck pillars stand on it.
+  - `feeder_frame_a` + `feeder_frame_b`: split across the bed, with 4 pegs through the side walls. Sand the seam
+    in the bed flush, since the cards slide over it.
+  - `phone_deck_a` + `phone_deck_b`: split across y, with a half-lap and 2 pegs. `phone_deck_b` prints top face
+    down, as the file is turned, so its half of the lap lies on the bed.
+- **The sorter is 7 mm shorter** (172 mm), so the GOOD drawer is 88 mm inside. It still holds about 100 cards.
+
+Everything else is the same parts, the same firmware settings and the same bought parts.
 
 ## Assembly
 
@@ -196,7 +219,10 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 6. **Sorter.** Fit the flap: its hub goes through the +y wall hole, then the M3 pivot screw goes through the −y
    wall into the hub. Screw the round horn to the hub end, push the servo's spline into it, and screw the servo's
    tabs to its plate. Butt the sorter against the base plate, then slide in both drawers.
-7. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
+7. **Light boxes.** Stick a 75 mm LED strip along each box's back wall, level with the end-wall notches, and lead
+   its wire out through a notch. Slide a diffuser down the grooves until it sits on the ledge. Push each box's two
+   pegs into the base plate, one each side of the station, open side facing the card.
+8. **Deck** onto the pillar pins, **phone** on the deck, **sensor clip** over the screen's bottom end.
 
 ## Wiring
 
@@ -212,13 +238,15 @@ About **$80–110** in all, plus the jig's LED parts and filament.
 | 23 | Piezo + (optional) |
 | 0 (BOOT button) | Start / stop |
 
-Power the steppers and servos from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
+Power the steppers, the servos and both LED strips from the 5 V supply directly, not from the ESP32's 3.3 V pin, and join all the
 grounds. The TCRT5000 module's VCC and the phototransistor collectors go to the ESP32's 3.3 V, never 5 V: the
 ESP32's pins aren't 5 V tolerant, and the module's A0 output can swing up to its own supply. The motor cables enter
 the frame through the notch at the bottom of the +y wall. The ESP32 and the driver boards sit on the base plate
 under the belts.
 
 ## Running it
+
+To try the firmware before building anything, run it in the free Wokwi simulator: see [wokwi/README.md](wokwi/README.md).
 
 1. Flash `firmware/feeder/feeder.ino` with the Arduino IDE (ESP32 core 3.x, library **ESP32Servo**).
    `layout.h` must be in the same folder.
@@ -240,6 +268,9 @@ First-run checks:
 - **Double feeds** are the main risk. If two cards come through, lower the blade a little or add weight. Curled
   cards double-feed more: flatten them first.
 - **Foils** curl and shine: expect more PROBLEM cards.
+- **Lighting**: the deck's pillars stand between the light boxes and the card, so the card's corners get a little
+  less light than its middle. If scans show dark corners, put a strip of white tape on the
+  pillars' inner faces.
 - About 13 s a card (5 s feeding, about 3 s for the app to read, 5 s ejecting): a 100-card run takes about
   20–25 minutes.
 - Speed: `STEP_US` in `layout.py`. The 28BYJ-48 tops out at about 15 RPM, so for more speed use bigger wheels
@@ -248,16 +279,20 @@ First-run checks:
 ## Changing the design
 
 1. Edit `layout.py`.
-2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg` and `layout.h` only if the
-   design passes. Fix anything it reports.
+2. `python jig/feeder/make_docs.py`. It runs the check, and writes `SCHEMATIC.svg`, `layout.h` and
+   `wokwi/diagram.json` only if the design passes. Fix anything it reports.
 3. Open `mtg_scan_feeder.blend` (a saved file: the snapshot below needs one), then in Blender's Python console:
 
 ```python
 g = {"__name__": "feeder", "JIG_DIR": r"<repo>/jig"}
 exec(open(r"<repo>/jig/feeder/build_feeder.py").read(), g)
-g["build"](); g["setup_render"](); g["render_previews"](r"<repo>/jig/feeder/renders")
-g["export_stls"](r"<repo>/jig/feeder/stl")
+g["build"](); g["setup_render"](); g["render_previews"](); g["export_stls"]()
 ```
+
+   This writes `renders/` and `stl/`. **For the A1 mini**, start Blender with `FEEDER_PRINTER=a1mini` set, open
+   `mtg_scan_feeder_a1mini.blend` instead, and run the same lines: they write `renders_a1mini/` and `stl_a1mini/`.
+   `build()` refuses the other printer's .blend, and the exports refuse the other printer's folders, so the two
+   print sets can't get mixed.
 
 `build()` first saves a numbered copy of the open .blend to `versions/` (see `versions/LOG.txt`), so every
 earlier design is kept. That only works on a saved file with something in it: in a new, unsaved file there is
